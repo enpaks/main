@@ -1,0 +1,25 @@
+# Secrets & local env
+.env
+.env.*
+!.env.example
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+dist/
+build/
+
+# Runtime data dumps synced to Cloudflare R2 (intergestic-data)
+data/raw/*.ndjson
+data/parquet/
+data/reports/*.json
+
+# OS / IDE
+.DS_Store
+.vscode/
+.idea/

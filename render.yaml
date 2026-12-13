@@ -1,0 +1,43 @@
+services:
+  - type: web
+    name: intergestic
+    runtime: python
+    plan: free
+    buildCommand: pip install --upgrade pip && pip install -e .
+    startCommand: uvicorn backend.app:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /healthz
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.16"
+      - key: INTERGESTIC_MODE
+        value: SIMULATED
+      - key: INTERGESTIC_HOST
+        value: 0.0.0.0
+      - key: INTERGESTIC_DATA_DIR
+        value: ./data
+      - key: INTERGESTIC_PRNG_SEED
+        value: "20260801"
+      - key: INTERGESTIC_BAR_CLOSE_BUFFER_SEC
+        value: "3"
+      - key: R2_BUCKET_NAME
+        value: intergestic-data
+      - key: R2_ACCOUNT_ID
+        sync: false
+      - key: R2_ENDPOINT_URL
+        sync: false
+      - key: R2_ACCESS_KEY_ID
+        sync: false
+      - key: R2_SECRET_ACCESS_KEY
+        sync: false
+      - key: OANDA_API_KEY
+        sync: false
+      - key: OANDA_ACCOUNT_ID
+        sync: false
+      - key: OANDA_ENV
+        value: practice
+      - key: AI_ANALYZER_API_KEY
+        sync: false
+      - key: AI_ANALYZER_MODEL
+        sync: false
+      - key: AI_ANALYZER_TIMEOUT_SEC
+        value: "20"

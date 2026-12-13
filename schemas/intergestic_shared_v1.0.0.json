@@ -1,0 +1,540 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://intergestic.local/schemas/intergestic_shared_v1.0.0.json",
+  "title": "Intergestic Shared Schema v1.0.0",
+  "version": "1.0.0",
+  "$defs": {
+    "ContractSpec": {
+      "type": "object",
+      "required": [
+        "symbol",
+        "displayName",
+        "assetClass",
+        "venueType",
+        "tickSize",
+        "pointValue",
+        "lotStep",
+        "quoteCurrency"
+      ],
+      "properties": {
+        "symbol": {
+          "type": "string",
+          "minLength": 1
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1
+        },
+        "assetClass": {
+          "type": "string",
+          "enum": ["crypto", "commodity", "fx", "rates"]
+        },
+        "venueType": {
+          "type": "string",
+          "enum": ["simulated", "spot_crypto", "futures", "cfd", "spot_fx"]
+        },
+        "tickSize": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "pointValue": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "lotStep": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "quoteCurrency": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "additionalProperties": true
+    },
+    "OhlcvBarRecord": {
+      "type": "object",
+      "required": [
+        "symbol",
+        "timeframe",
+        "utcTsMs",
+        "open",
+        "high",
+        "low",
+        "close",
+        "volume"
+      ],
+      "properties": {
+        "symbol": {
+          "type": "string",
+          "minLength": 1
+        },
+        "timeframe": {
+          "type": "string",
+          "enum": ["15m", "1h", "4h", "1d", "1w"]
+        },
+        "utcTsMs": {
+          "type": "integer"
+        },
+        "open": {
+          "type": "number"
+        },
+        "high": {
+          "type": "number"
+        },
+        "low": {
+          "type": "number"
+        },
+        "close": {
+          "type": "number"
+        },
+        "volume": {
+          "type": "number",
+          "minimum": 0
+        },
+        "source": {
+          "type": "string",
+          "enum": ["sim_prng", "crypto_rest", "dukascopy", "mt5", "oanda", "ibkr"]
+        }
+      },
+      "additionalProperties": true
+    },
+    "AnalogueItem": {
+      "type": "object",
+      "required": [
+        "analogueId",
+        "symbol",
+        "anchorUtcTsMs",
+        "similarityScore",
+        "distance",
+        "weight",
+        "status",
+        "projectedHorizonBars",
+        "projectedPath"
+      ],
+      "properties": {
+        "analogueId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "symbol": {
+          "type": "string",
+          "minLength": 1
+        },
+        "anchorUtcTsMs": {
+          "type": "integer"
+        },
+        "regimeTag": {
+          "type": "string"
+        },
+        "similarityScore": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "distance": {
+          "type": "number",
+          "minimum": 0
+        },
+        "weight": {
+          "type": "number",
+          "minimum": 0
+        },
+        "status": {
+          "type": "string",
+          "enum": ["confirmed", "rejected", "neutral"]
+        },
+        "projectedHorizonBars": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "projectedPath": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 1
+        }
+      },
+      "additionalProperties": true
+    },
+    "ForecastConePayload": {
+      "type": "object",
+      "required": [
+        "symbol",
+        "timeframe",
+        "asOfUtcTsMs",
+        "horizonBars",
+        "confidenceScore",
+        "empiricalCoverage90",
+        "quantiles",
+        "analogueCount"
+      ],
+      "properties": {
+        "symbol": {
+          "type": "string",
+          "minLength": 1
+        },
+        "timeframe": {
+          "type": "string",
+          "enum": ["15m", "1h", "4h", "1d", "1w"]
+        },
+        "asOfUtcTsMs": {
+          "type": "integer"
+        },
+        "horizonBars": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "confidenceScore": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "empiricalCoverage90": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "conformalAdjusted": {
+          "type": "boolean"
+        },
+        "analogueCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "quantiles": {
+          "type": "object",
+          "required": ["p05", "p25", "p50", "p75", "p95"],
+          "properties": {
+            "p05": { "type": "array", "items": { "type": "number" }, "minItems": 1 },
+            "p25": { "type": "array", "items": { "type": "number" }, "minItems": 1 },
+            "p50": { "type": "array", "items": { "type": "number" }, "minItems": 1 },
+            "p75": { "type": "array", "items": { "type": "number" }, "minItems": 1 },
+            "p95": { "type": "array", "items": { "type": "number" }, "minItems": 1 }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": true
+    },
+    "ConeBoxWidgetState": {
+      "type": "object",
+      "required": [
+        "id",
+        "symbol",
+        "axisSide",
+        "rect",
+        "horizonBars",
+        "showStopTp",
+        "visible"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "symbol": {
+          "type": "string",
+          "minLength": 1
+        },
+        "axisSide": {
+          "type": "string",
+          "enum": ["left", "right"]
+        },
+        "rect": {
+          "type": "object",
+          "required": ["x", "y", "w", "h"],
+          "properties": {
+            "x": { "type": "number" },
+            "y": { "type": "number" },
+            "w": { "type": "number", "minimum": 120 },
+            "h": { "type": "number", "minimum": 90 }
+          },
+          "additionalProperties": false
+        },
+        "horizonBars": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "showStopTp": {
+          "type": "boolean"
+        },
+        "visible": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": true
+    },
+    "RiskRulesConfig": {
+      "type": "object",
+      "required": [
+        "dailyLossEnabled",
+        "dailyLossLimit",
+        "maxPositionSize",
+        "volatilityScale",
+        "newsFrequency"
+      ],
+      "properties": {
+        "dailyLossEnabled": {
+          "type": "boolean"
+        },
+        "dailyLossLimit": {
+          "type": "number",
+          "minimum": 0
+        },
+        "maxPositionSize": {
+          "type": "number",
+          "minimum": 0
+        },
+        "volatilityScale": {
+          "type": "number",
+          "minimum": 0.1
+        },
+        "newsFrequency": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      },
+      "additionalProperties": true
+    },
+    "PositionRecord": {
+      "type": "object",
+      "required": [
+        "positionId",
+        "symbol",
+        "side",
+        "qty",
+        "entryPrice",
+        "markPrice",
+        "realizedPnl",
+        "unrealizedPnl",
+        "openedUtcTsMs"
+      ],
+      "properties": {
+        "positionId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "symbol": {
+          "type": "string",
+          "minLength": 1
+        },
+        "side": {
+          "type": "string",
+          "enum": ["LONG", "SHORT"]
+        },
+        "qty": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "entryPrice": {
+          "type": "number"
+        },
+        "markPrice": {
+          "type": "number"
+        },
+        "realizedPnl": {
+          "type": "number"
+        },
+        "unrealizedPnl": {
+          "type": "number"
+        },
+        "openedUtcTsMs": {
+          "type": "integer"
+        },
+        "stopLoss": {
+          "type": ["number", "null"]
+        },
+        "takeProfit": {
+          "type": ["number", "null"]
+        }
+      },
+      "additionalProperties": true
+    },
+    "JournalEntry": {
+      "type": "object",
+      "required": ["id", "utcTsMs", "symbol", "side", "pnl", "tags", "notes"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "utcTsMs": { "type": "integer" },
+        "symbol": { "type": "string", "minLength": 1 },
+        "side": { "type": "string", "enum": ["LONG", "SHORT"] },
+        "pnl": { "type": "number" },
+        "tags": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "notes": { "type": "string" }
+      },
+      "additionalProperties": true
+    },
+    "PrngState": {
+      "type": "object",
+      "required": ["algorithm", "seed", "stepCount"],
+      "properties": {
+        "algorithm": {
+          "type": "string",
+          "enum": ["mulberry32", "sfc32"]
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "stepCount": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
+    },
+    "TerminalSessionState": {
+      "type": "object",
+      "required": [
+        "schemaVersion",
+        "sessionNumber",
+        "simClockUtcMs",
+        "isPaused",
+        "speedMultiplier",
+        "prng",
+        "activeTab",
+        "activeSymbol",
+        "equity",
+        "dailyPnl",
+        "lockReason",
+        "riskRules",
+        "contracts",
+        "positions",
+        "coneBoxes",
+        "journalEntries"
+      ],
+      "properties": {
+        "schemaVersion": {
+          "type": "integer",
+          "const": 1
+        },
+        "sessionNumber": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "simClockUtcMs": {
+          "type": "integer"
+        },
+        "isPaused": {
+          "type": "boolean"
+        },
+        "speedMultiplier": {
+          "type": "integer",
+          "enum": [1, 10, 20, 50, 100]
+        },
+        "prng": {
+          "$ref": "#/$defs/PrngState"
+        },
+        "activeTab": {
+          "type": "string",
+          "enum": ["TERMINAL", "WORLD_MAP", "MACRO", "JOURNAL", "PERFORMANCE", "SETTINGS"]
+        },
+        "activeSymbol": {
+          "type": "string",
+          "minLength": 1
+        },
+        "equity": {
+          "type": "number"
+        },
+        "dailyPnl": {
+          "type": "number"
+        },
+        "lockReason": {
+          "type": "string",
+          "enum": ["NONE", "DAILY_LOSS", "FEED_STALE", "SIM_PAUSED"]
+        },
+        "riskRules": {
+          "$ref": "#/$defs/RiskRulesConfig"
+        },
+        "contracts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ContractSpec"
+          }
+        },
+        "positions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PositionRecord"
+          }
+        },
+        "coneBoxes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ConeBoxWidgetState"
+          }
+        },
+        "journalEntries": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/JournalEntry"
+          }
+        }
+      },
+      "additionalProperties": true
+    },
+    "WsEnvelope": {
+      "type": "object",
+      "required": ["type", "utcTsMs", "payload"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": [
+            "bar_closed",
+            "tick_update",
+            "dom_snapshot",
+            "cone_update",
+            "analogues_update",
+            "champion_challenger_report",
+            "health_status"
+          ]
+        },
+        "utcTsMs": {
+          "type": "integer"
+        },
+        "payload": {
+          "type": "object"
+        }
+      },
+      "additionalProperties": false
+    },
+    "AiAnalyzerOutput": {
+      "type": "object",
+      "required": [
+        "requestId",
+        "asOfUtcTsMs",
+        "stance",
+        "setupGrade",
+        "suggestedEntry",
+        "suggestedStopLoss",
+        "suggestedTakeProfit",
+        "rationaleBullets",
+        "conflictFlags"
+      ],
+      "properties": {
+        "requestId": { "type": "string", "minLength": 1 },
+        "asOfUtcTsMs": { "type": "integer" },
+        "stance": { "type": "string", "enum": ["LONG", "SHORT", "STAND_ASIDE"] },
+        "setupGrade": { "type": "string", "enum": ["A", "B", "C", "NO_TRADE"] },
+        "suggestedEntry": { "type": "number" },
+        "suggestedStopLoss": { "type": "number" },
+        "suggestedTakeProfit": { "type": "number" },
+        "rationaleBullets": {
+          "type": "array",
+          "items": { "type": "string" },
+          "maxItems": 4
+        },
+        "conflictFlags": {
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}
