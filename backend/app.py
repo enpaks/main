@@ -305,7 +305,15 @@ app.add_middleware(
 @app.get("/")
 async def serve_terminal():
     if FRONTEND_PATH.exists():
-        return FileResponse(FRONTEND_PATH, media_type="text/html")
+        return FileResponse(
+            FRONTEND_PATH,
+            media_type="text/html",
+            headers={
+                "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",
+                "Pragma": "no-cache",
+                "Expires": "0",
+            },
+        )
     return JSONResponse({"service": "intergestic", "status": "frontend_missing"}, status_code=404)
 
 

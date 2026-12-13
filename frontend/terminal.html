@@ -403,7 +403,7 @@
     <div class="bar-group">
       <div class="brand-wrap">
         <span class="brand-title">INTERGESTIC</span>
-        <span class="brand-sub">MACRO TERMINAL · BTCUSD · BTC_PERP</span>
+        <span class="brand-sub">MACRO TERMINAL · BTCUSD · BTC_PERP · v1.2</span>
       </div>
       <span class="pill" id="badge-session">Session #30</span>
       <span class="pill">Aug 2026</span>
@@ -987,27 +987,61 @@
     });
   }
 
-  // Bookmap thermal color palette (0..1 intensity -> deep navy -> cyan -> emerald -> yellow -> fiery orange/red)
-  function thermalRgba(intensity) {
+  // Crisp Bookmap Pro thermal palette for horizontal resting liquidity walls
+  function bookmapColor(intensity) {
     const v = Math.max(0, Math.min(1, intensity));
-    if (v < 0.08) return [0, 0, 0, 0];
-    let r = 0, g = 0, b = 0, a = 0;
-    if (v < 0.35) {
-      const t = (v - 0.08) / 0.27;
-      r = Math.floor(8 + t * 14); g = Math.floor(38 + t * 120); b = Math.floor(95 + t * 115); a = Math.floor(70 + t * 85);
-    } else if (v < 0.65) {
-      const t = (v - 0.35) / 0.30;
-      r = Math.floor(22 + t * 215); g = Math.floor(158 + t * 65); b = Math.floor(210 - t * 165); a = Math.floor(155 + t * 55);
-    } else {
-      const t = (v - 0.65) / 0.35;
-      r = Math.floor(237 + t * 18); g = Math.floor(223 - t * 155); b = Math.floor(45 - t * 25); a = Math.floor(210 + t * 40);
+    if (v < 0.14) return null;
+    if (v < 0.34) return `rgba(18, 62, 138, ${(0.22 + (v - 0.14) * 1.1).toFixed(2)})`;
+    if (v < 0.56) return `rgba(14, 165, 205, ${(0.34 + (v - 0.34) * 0.9).toFixed(2)})`;
+    if (v < 0.78) return `rgba(240, 198, 32, ${(0.44 + (v - 0.56) * 0.85).toFixed(2)})`;
+    return `rgba(249, 92, 34, ${(0.56 + (v - 0.78) * 0.9).toFixed(2)})`;
+  }
+
+  function bucketPrice(px, step = 75) {
+    return Math.round(px / step) * step;
+  }
+
+  function evolveBookWalls(walls, barLow, barHigh, refPrice, rng, step = 75) {
+    // 1. Seed persistent horizontal liquidity shelves around round price levels near refPrice
+    const center = bucketPrice(refPrice, step);
+    for (let k = -26; k <= 26; k++) {
+      const lvl = center + k * step;
+      if (lvl <= 0) continue;
+      if (!walls.has(lvl)) {
+        const isMajorRound = (lvl % 500 === 0);
+        const isMidRound = (lvl % 250 === 0);
+        const seedChance = isMajorRound ? 0.82 : (isMidRound ? 0.52 : 0.22);
+        if (rng.nextFloat() < seedChance) {
+          const baseW = isMajorRound ? (0.62 + rng.nextFloat() * 0.36)
+            : (isMidRound ? (0.38 + rng.nextFloat() * 0.34) : (0.16 + rng.nextFloat() * 0.28));
+          walls.set(lvl, baseW);
+        }
+      }
     }
-    return [r, g, b, a];
+    // 2. Consume liquidity where candle actually traded through [barLow, barHigh]; gently drift resting walls
+    for (const [lvl, w] of walls.entries()) {
+      if (lvl >= barLow && lvl <= barHigh) {
+        const remaining = w * 0.12;
+        if (remaining < 0.12) walls.delete(lvl); else walls.set(lvl, remaining);
+      } else {
+        const drift = (rng.nextFloat() - 0.495) * 0.045;
+        const nextW = Math.min(1.0, w + drift);
+        if (nextW < 0.13 || Math.abs(lvl - refPrice) > step * 36) walls.delete(lvl);
+        else walls.set(lvl, nextW);
+      }
+    }
+    // Snapshot sorted [price, intensity] pairs for crisp horizontal rendering
+    const snap = [];
+    for (const [lvl, w] of walls.entries()) {
+      if (w >= 0.16) snap.push([lvl, Number(w.toFixed(3))]);
+    }
+    return snap;
   }
 
   function initSymbolMarket(contract) {
     const localRng = createMulberry32((state.prng.seed ^ (contract.symbol === "BTCUSD" ? 0x13579BDF : 0x2468ACE1)) >>> 0);
     const bars = [];
+    const restingWalls = new Map();
     let px = contract.initialPrice * 0.986;
     const barCount = 150;
     const stepMs = TF_MS[state.activeTimeframe] || 900000;
@@ -1029,12 +1063,14 @@
       const deltaRatio = ((c - l) - (h - c)) / Math.max(h - l, 0.5);
       const delta = v * deltaRatio;
       cumCvd += delta;
+      const bookSnap = evolveBookWalls(restingWalls, l, h, c, localRng, 75);
       bars.push({
         symbol: contract.symbol, timeframe: state.activeTimeframe, utcTsMs: ts,
         open: o, high: h, low: l, close: c, volume: v,
         vwap: cumPv / Math.max(cumV, 1e-6), delta, cvd: cumCvd,
         buyVol: Math.max(0, v * (0.5 + deltaRatio * 0.5)),
-        sellVol: Math.max(0, v * (0.5 - deltaRatio * 0.5))
+        sellVol: Math.max(0, v * (0.5 - deltaRatio * 0.5)),
+        bookSnap
       });
       px = c;
     }
@@ -1069,40 +1105,13 @@
     }
     analogues.forEach(a => { a.weight /= weightSum; });
 
-    // Rich thermal Bookmap offscreen ImageData buffer (280 cols x 120 price rows)
-    const hmW = 280, hmH = 120;
-    const hmCanvas = document.createElement("canvas");
-    hmCanvas.width = hmW; hmCanvas.height = hmH;
-    const hmCtx = hmCanvas.getContext("2d");
-    const hmImg = hmCtx.createImageData(hmW, hmH);
-    const bandCenters = [20, 34, 52, 74, 92, 105];
-    const bandWeights = [0.75, 0.95, 0.55, 0.62, 0.92, 0.70];
-    for (let x = 0; x < hmW; x++) {
-      const driftWave = Math.sin(x * 0.045) * 3.5;
-      for (let y = 0; y < hmH; y++) {
-        let energy = 0;
-        for (let b = 0; b < bandCenters.length; b++) {
-          const cy = bandCenters[b] + driftWave * (b % 2 === 0 ? 1 : -0.7);
-          const dist = Math.abs(y - cy);
-          const pulse = 0.72 + 0.28 * Math.sin(x * 0.03 + b * 1.9);
-          energy += bandWeights[b] * pulse * Math.exp(-Math.pow(dist / 3.8, 2));
-        }
-        energy = Math.min(1, energy * 0.78 + localRng.nextFloat() * 0.08);
-        const [r, g, bCol, a] = thermalRgba(energy);
-        const idx = (y * hmW + x) * 4;
-        hmImg.data[idx] = r; hmImg.data[idx + 1] = g; hmImg.data[idx + 2] = bCol; hmImg.data[idx + 3] = a;
-      }
-    }
-    hmCtx.putImageData(hmImg, 0, 0);
-
     // Pre-seed liquidity bubbles on recent candles so Bookmap view looks immediately rich
     const bubbles = [];
     for (let i = Math.max(0, bars.length - 40); i < bars.length; i++) {
       if (localRng.nextFloat() < 0.45) {
         const b = bars[i];
         bubbles.push({
-          barIdx: i,
-          price: b.close,
+          barIdx: i, price: b.close,
           size: Number((0.45 + localRng.nextFloat() * 1.8).toFixed(3)),
           side: b.close >= b.open ? "BUY" : "SELL"
         });
@@ -1111,8 +1120,8 @@
 
     const lastBar = bars[bars.length - 1];
     const m = {
-      contract, bars,
-      currentBar: { ...lastBar, utcTsMs: Math.floor(state.simClockUtcMs / stepMs) * stepMs },
+      contract, bars, restingWalls,
+      currentBar: { ...lastBar, utcTsMs: Math.floor(state.simClockUtcMs / stepMs) * stepMs, bookSnap: lastBar.bookSnap },
       openSessionPrice: bars[0].open,
       markPrice: lastBar.close,
       bid: snapPrice(contract, lastBar.close - contract.tickSize),
@@ -1121,7 +1130,6 @@
       tape: [], bubbles, analogues, cone: null,
       weeklyRegime: { trend: "UPTREND", volBucket: "NORMAL_VOL", regimeTag: "UPTREND|NORMAL_VOL" },
       empiricalCoverage90: 0.90, conformalAdjusted: false,
-      hmCanvas, hmCtx, hmImg, hmTick: 0,
       cumPv, cumV, cumCvd
     };
     market[contract.symbol] = m;
@@ -1179,26 +1187,8 @@
   }
 
   function shiftHeatmapColumn(m) {
-    m.hmTick += 1;
-    const w = m.hmCanvas.width, h = m.hmCanvas.height, data = m.hmImg.data;
-    const bandCenters = [20, 34, 52, 74, 92, 105];
-    const bandWeights = [0.75, 0.98, 0.55, 0.62, 0.95, 0.70];
-    const driftWave = Math.sin(m.hmTick * 0.08) * 3.5;
-    for (let y = 0; y < h; y++) {
-      const rowOff = y * w * 4;
-      data.copyWithin(rowOff, rowOff + 4, rowOff + w * 4);
-      const last = rowOff + (w - 1) * 4;
-      let energy = 0;
-      for (let b = 0; b < bandCenters.length; b++) {
-        const cy = bandCenters[b] + driftWave * (b % 2 === 0 ? 1 : -0.7);
-        const pulse = 0.72 + 0.28 * Math.sin(m.hmTick * 0.06 + b * 1.9);
-        energy += bandWeights[b] * pulse * Math.exp(-Math.pow(Math.abs(y - cy) / 3.8, 2));
-      }
-      energy = Math.min(1, energy * 0.8 + prng.nextFloat() * 0.09);
-      const [r, g, bCol, a] = thermalRgba(energy);
-      data[last] = r; data[last + 1] = g; data[last + 2] = bCol; data[last + 3] = a;
-    }
-    m.hmCtx.putImageData(m.hmImg, 0, 0);
+    const cb = m.currentBar;
+    cb.bookSnap = evolveBookWalls(m.restingWalls, cb.low, cb.high, m.markPrice, prng, 75);
   }
 
   function totalUnrealizedPnl() { return state.positions.reduce((s, p) => s + (Number(p.unrealizedPnl) || 0), 0); }
@@ -1332,7 +1322,8 @@
             m.currentBar = {
               symbol: contract.symbol, timeframe: state.activeTimeframe, utcTsMs: barBucket,
               open: nextPx, high: subHigh, low: subLow, close: nextPx, volume: volInc,
-              vwap: m.cumPv / Math.max(m.cumV, 1e-6), delta: 0, cvd: m.cumCvd, buyVol: 0, sellVol: 0
+              vwap: m.cumPv / Math.max(m.cumV, 1e-6), delta: 0, cvd: m.cumCvd, buyVol: 0, sellVol: 0,
+              bookSnap: evolveBookWalls(m.restingWalls, subLow, subHigh, nextPx, prng, 75)
             };
           } else {
             cb.high = Math.max(cb.high, subHigh);
@@ -1516,12 +1507,30 @@
     const stepX = plotW / bars.length;
     const t = state.orderFlowToggles;
 
-    // Thermal Bookmap Heatmap Pro (offscreen ImageData buffer)
+    // Crisp Price-Anchored Bookmap Pro Heatmap (horizontal resting liquidity walls, zero blur)
     if (t.heatmap) {
       ofCtx.save();
-      ofCtx.globalCompositeOperation = "screen";
-      ofCtx.globalAlpha = 0.52;
-      ofCtx.drawImage(m.hmCanvas, padL, padT, plotW, plotH);
+      ofCtx.imageSmoothingEnabled = false;
+      ofCtx.beginPath();
+      ofCtx.rect(padL, padT, plotW, plotH);
+      ofCtx.clip();
+      const { minP, maxP } = chartTransform;
+      const bandH = Math.max(2, Math.min(8, Math.round((75 / Math.max(maxP - minP, 1)) * plotH * 0.72)));
+      const colW = Math.ceil(stepX) + 1;
+      for (let i = 0; i < bars.length; i++) {
+        const snap = bars[i].bookSnap;
+        if (!snap || !snap.length) continue;
+        const x = Math.floor(padL + i * stepX);
+        for (let j = 0; j < snap.length; j++) {
+          const lvl = snap[j][0], w = snap[j][1];
+          if (lvl < minP || lvl > maxP) continue;
+          const col = bookmapColor(w);
+          if (!col) continue;
+          const y = Math.round(priceToY(lvl) - bandH / 2);
+          ofCtx.fillStyle = col;
+          ofCtx.fillRect(x, y, colW, bandH);
+        }
+      }
       ofCtx.restore();
     }
 
