@@ -2,9 +2,9 @@ name: Intergestic CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, initial-intergestic-v1]
   pull_request:
-    branches: [main]
+    branches: [main, initial-intergestic-v1]
 
 jobs:
   test:
