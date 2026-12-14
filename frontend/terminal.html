@@ -464,7 +464,7 @@
     <div class="bar-group">
       <div class="brand-wrap">
         <span class="brand-title">INTERGESTIC</span>
-        <span class="brand-sub">MACRO TERMINAL · BTCUSD · BTC_PERP · v1.4</span>
+        <span class="brand-sub">MACRO TERMINAL · BTCUSD · BTC_PERP · v1.5</span>
       </div>
       <span class="pill" id="badge-session">Session #30</span>
       <span class="pill">Aug 2026</span>
@@ -1136,7 +1136,18 @@
   }
 
   // ==================== UNIFIED LIMIT ORDER BOOK & BOOKMAP ENGINE ====================
-  const BOOK_TICK = 25; // $25 discrete resting depth buckets for BTC
+  // Timeframe-calibrated BTC order book physics: bucket tick size, full-chart depth radius,
+  // liquidity density per bucket (BTC/$), psychological round wall levels, and wall persistence.
+  const TF_LOB_CONFIG = {
+    "1m":  { tick: 5,   spanTicks: 130, pruneTicks: 170, liqScale: 0.25, minorRound: 50,   majorRound: 100,  wallCount: 16, maxWalls: 22, ttlMult: 1.8 },
+    "5m":  { tick: 10,  spanTicks: 130, pruneTicks: 170, liqScale: 0.48, minorRound: 100,  majorRound: 250,  wallCount: 16, maxWalls: 22, ttlMult: 1.7 },
+    "15m": { tick: 25,  spanTicks: 130, pruneTicks: 170, liqScale: 1.00, minorRound: 250,  majorRound: 500,  wallCount: 16, maxWalls: 22, ttlMult: 1.6 },
+    "1h":  { tick: 50,  spanTicks: 130, pruneTicks: 170, liqScale: 1.95, minorRound: 500,  majorRound: 1000, wallCount: 16, maxWalls: 22, ttlMult: 1.5 },
+    "4h":  { tick: 100, spanTicks: 135, pruneTicks: 180, liqScale: 3.80, minorRound: 1000, majorRound: 2500, wallCount: 16, maxWalls: 22, ttlMult: 1.5 },
+    "1d":  { tick: 250, spanTicks: 135, pruneTicks: 180, liqScale: 8.80, minorRound: 2500, majorRound: 5000, wallCount: 16, maxWalls: 22, ttlMult: 1.4 }
+  };
+  function getTfLobConfig(tf) { return TF_LOB_CONFIG[tf] || TF_LOB_CONFIG["15m"]; }
+  const NICE_GROUP_MULTS = [1, 2, 4, 5, 10, 20, 25, 50];
 
   // Precomputed 256-entry perceptual Bookmap color maps
   function buildColorLut(stops) {
@@ -1186,7 +1197,7 @@
     ])
   };
 
-  // Pre-packed 32-bit LUT & reusable offscreen ImageData buffer for 60fps heatmap painting
+  // Pre-packed 32-bit LUT & reusable offscreen ImageData + aggregated bin grid buffers for 60fps heatmap painting
   const IS_LITTLE_ENDIAN = (() => {
     const b = new ArrayBuffer(4);
     new DataView(b).setUint32(0, 0x01020304, true);
@@ -1197,6 +1208,9 @@
   const hmOffCtx = hmOffCanvas.getContext("2d");
   let hmImgData = null;
   let hmBuf32 = null;
+  let hmGridVals = new Float32Array(1);
+  let hmBinR0 = new Int32Array(1);
+  let hmBinR1 = new Int32Array(1);
   const hmHistBins = new Uint32Array(256);
 
   function packRgba32(r, g, b, a = 255) {
@@ -1222,19 +1236,33 @@
   }
   rebuildPackedHeatmapLut();
 
-  function bucketPrice(px) { return Math.round(px / BOOK_TICK) * BOOK_TICK; }
+  function bucketPrice(px, tick = 25) { return Math.round(px / tick) * tick; }
 
-  function createLimitOrderBook(initialPrice, rng) {
-    const mid = bucketPrice(initialPrice);
+  function createLimitOrderBook(initialPrice, rng, tf = "15m") {
+    const cfg = getTfLobConfig(tf);
+    const tick = cfg.tick;
+    const mid = bucketPrice(initialPrice, tick);
     const lob = {
-      tick: BOOK_TICK,
+      tf,
+      tick,
+      spanTicks: cfg.spanTicks,
+      pruneTicks: cfg.pruneTicks,
+      liqScale: cfg.liqScale,
+      minorRound: cfg.minorRound,
+      majorRound: cfg.majorRound,
+      wallCount: cfg.wallCount,
+      maxWalls: cfg.maxWalls,
+      ttlMult: cfg.ttlMult,
       bids: new Map(),   // lvl <= bestBidLvl -> BTC size
       asks: new Map(),   // lvl >= bestAskLvl -> BTC size
       walls: new Map(),  // lvl -> { type: "INST"|"ICEBERG"|"SPOOF", target, reloads, ttl, side }
-      bestBidLvl: mid - BOOK_TICK,
+      bestBidLvl: mid - tick,
       bestAskLvl: mid,
-      emaLo: 0.8,
-      emaHi: 22.0,
+      emaLo: 0.8 * cfg.liqScale,
+      emaHi: 22.0 * cfg.liqScale,
+      lastEffStep: null,
+      lastSpanP: null,
+      lastTf: tf,
       spoofPullCount: 0
     };
     seedBookAroundMid(lob, rng, true);
@@ -1242,93 +1270,110 @@
   }
 
   function seedBookAroundMid(lob, rng, initial = false) {
-    const center = Math.round((lob.bestBidLvl + lob.bestAskLvl) / 2 / BOOK_TICK) * BOOK_TICK;
-    const span = 88; // +/- $2,200 active resting depth around mid for vertical zoom visibility
+    const tick = lob.tick;
+    const ls = lob.liqScale;
+    const span = lob.spanTicks;
+    const minAllowedPx = Math.max(1000, tick * 4);
+    const center = Math.round((lob.bestBidLvl + lob.bestAskLvl) / 2 / tick) * tick;
 
-    // 1. Background market-maker liquidity across active range (sparse + thin gaps!)
+    // 1. Background market-maker liquidity across full timeframe depth (sparse + thin gaps!)
     for (let k = -span; k <= span; k++) {
-      const lvl = center + k * BOOK_TICK;
-      if (lvl <= 1000) continue;
+      const lvl = center + k * tick;
+      if (lvl <= minAllowedPx) continue;
       if (lvl <= lob.bestBidLvl) {
         lob.asks.delete(lvl);
         if (!lob.bids.has(lvl)) {
-          const dist = Math.max(1, (lob.bestBidLvl - lvl) / BOOK_TICK);
+          const dist = Math.max(1, (lob.bestBidLvl - lvl) / tick);
           const thin = dist > 4 && rng.nextFloat() < 0.32;
-          const sz = thin ? (0.15 + rng.nextFloat() * 0.45) : (0.6 + Math.exp(-dist / 16) * 2.8 + rng.nextFloat() * 2.2);
-          lob.bids.set(lvl, Number(sz.toFixed(3)));
+          const baseSz = thin
+            ? (0.14 + rng.nextFloat() * 0.42)
+            : (0.55 + Math.exp(-dist / 20) * 2.7 + rng.nextFloat() * 2.1);
+          lob.bids.set(lvl, Number((baseSz * ls).toFixed(3)));
         }
       } else if (lvl >= lob.bestAskLvl) {
         lob.bids.delete(lvl);
         if (!lob.asks.has(lvl)) {
-          const dist = Math.max(1, (lvl - lob.bestAskLvl) / BOOK_TICK);
+          const dist = Math.max(1, (lvl - lob.bestAskLvl) / tick);
           const thin = dist > 4 && rng.nextFloat() < 0.32;
-          const sz = thin ? (0.15 + rng.nextFloat() * 0.45) : (0.6 + Math.exp(-dist / 16) * 2.8 + rng.nextFloat() * 2.2);
-          lob.asks.set(lvl, Number(sz.toFixed(3)));
+          const baseSz = thin
+            ? (0.14 + rng.nextFloat() * 0.42)
+            : (0.55 + Math.exp(-dist / 20) * 2.7 + rng.nextFloat() * 2.1);
+          lob.asks.set(lvl, Number((baseSz * ls).toFixed(3)));
         }
       }
     }
 
-    // 2. Institutional walls, Iceberg reloads & occasional Spoofed walls at structural/round levels
-    const wantWalls = initial ? 12 : 0;
-    const maxWalls = 16;
-    if (lob.walls.size < maxWalls && (initial || rng.nextFloat() < 0.16)) {
-      const toAdd = initial ? wantWalls : 1;
+    // 2. Multi-tier institutional walls (near tactical, mid structural, outer macro pools)
+    if (lob.walls.size < lob.maxWalls && (initial || rng.nextFloat() < 0.14)) {
+      const toAdd = initial ? lob.wallCount : 1;
       for (let w = 0; w < toAdd; w++) {
-        const side = rng.nextFloat() < 0.5 ? "BID" : "ASK";
-        const offsetTicks = Math.floor(5 + rng.nextFloat() * 68);
-        let rawLvl = side === "BID" ? (lob.bestBidLvl - offsetTicks * BOOK_TICK) : (lob.bestAskLvl + offsetTicks * BOOK_TICK);
-        if (rng.nextFloat() < 0.65) rawLvl = Math.round(rawLvl / 250) * 250;
-        const lvl = bucketPrice(rawLvl);
-        if (lvl <= 1000 || lob.walls.has(lvl)) continue;
+        const side = initial ? (w % 2 === 0 ? "BID" : "ASK") : (rng.nextFloat() < 0.5 ? "BID" : "ASK");
+        let offsetTicks;
+        if (initial) {
+          const tier = w % 3;
+          offsetTicks = tier === 0
+            ? Math.floor(4 + rng.nextFloat() * 24)
+            : (tier === 1 ? Math.floor(26 + rng.nextFloat() * 44) : Math.floor(68 + rng.nextFloat() * 52));
+        } else {
+          offsetTicks = Math.floor(5 + rng.nextFloat() * 95);
+        }
+        let rawLvl = side === "BID" ? (lob.bestBidLvl - offsetTicks * tick) : (lob.bestAskLvl + offsetTicks * tick);
+        if (rng.nextFloat() < 0.72) rawLvl = Math.round(rawLvl / lob.minorRound) * lob.minorRound;
+        const lvl = bucketPrice(rawLvl, tick);
+        if (lvl <= minAllowedPx || lob.walls.has(lvl)) continue;
         if (side === "BID" && lvl > lob.bestBidLvl) continue;
         if (side === "ASK" && lvl < lob.bestAskLvl) continue;
 
         const roll = rng.nextFloat();
-        const type = roll < 0.18 ? "SPOOF" : (roll < 0.42 ? "ICEBERG" : "INST");
-        const isMajor = (lvl % 500 === 0);
-        const target = Number(((isMajor ? 22 : 13) + rng.nextFloat() * (isMajor ? 34 : 22)).toFixed(2));
+        const type = roll < 0.16 ? "SPOOF" : (roll < 0.40 ? "ICEBERG" : "INST");
+        const isMajor = (lvl % lob.majorRound === 0);
+        const target = Number((((isMajor ? 22 : 13) + rng.nextFloat() * (isMajor ? 34 : 22)) * ls).toFixed(2));
         lob.walls.set(lvl, {
           type, side, target,
           reloads: type === "ICEBERG" ? (2 + Math.floor(rng.nextFloat() * 3)) : 0,
-          ttl: type === "SPOOF" ? (10 + Math.floor(rng.nextFloat() * 18)) : (45 + Math.floor(rng.nextFloat() * 120))
+          ttl: type === "SPOOF"
+            ? Math.round((12 + Math.floor(rng.nextFloat() * 20)) * lob.ttlMult)
+            : Math.round((85 + Math.floor(rng.nextFloat() * 195)) * lob.ttlMult)
         });
         const bookSide = side === "BID" ? lob.bids : lob.asks;
         bookSide.set(lvl, Number(((bookSide.get(lvl) || 0) + target).toFixed(3)));
       }
     }
 
-    // 3. Prune far-away inactive levels beyond +/- 115 ticks
-    const minKeep = center - 115 * BOOK_TICK, maxKeep = center + 115 * BOOK_TICK;
+    // 3. Prune far-away inactive levels beyond +/- pruneTicks
+    const minKeep = center - lob.pruneTicks * tick, maxKeep = center + lob.pruneTicks * tick;
     for (const k of lob.bids.keys()) if (k < minKeep || k > lob.bestBidLvl) lob.bids.delete(k);
     for (const k of lob.asks.keys()) if (k > maxKeep || k < lob.bestAskLvl) lob.asks.delete(k);
     for (const k of lob.walls.keys()) if (k < minKeep || k > maxKeep) lob.walls.delete(k);
   }
 
   function updatePassiveBookOrders(lob, rng) {
+    const tick = lob.tick;
+    const ls = lob.liqScale;
     for (const [lvl, w] of lob.walls.entries()) {
       w.ttl -= 1;
       const distTicks = w.side === "BID"
-        ? (lob.bestBidLvl - lvl) / BOOK_TICK
-        : (lvl - lob.bestAskLvl) / BOOK_TICK;
+        ? (lob.bestBidLvl - lvl) / tick
+        : (lvl - lob.bestAskLvl) / tick;
       const bookSide = w.side === "BID" ? lob.bids : lob.asks;
 
       if ((w.type === "SPOOF" && distTicks <= 3) || w.ttl <= 0 || distTicks < 0) {
         if (w.type === "SPOOF" && distTicks <= 3) lob.spoofPullCount += 1;
         const cur = bookSide.get(lvl) || 0;
-        bookSide.set(lvl, Number(Math.max(0.4, cur * 0.14).toFixed(3)));
+        bookSide.set(lvl, Number(Math.max(0.35 * ls, cur * 0.14).toFixed(3)));
         lob.walls.delete(lvl);
         continue;
       }
       const cur = bookSide.get(lvl) || w.target;
-      const delta = (rng.nextFloat() - 0.49) * 1.4;
-      bookSide.set(lvl, Number(Math.max(2.0, cur + delta).toFixed(3)));
+      const delta = (rng.nextFloat() - 0.495) * 1.15 * ls;
+      bookSide.set(lvl, Number(Math.max(2.0 * ls, cur + delta).toFixed(3)));
     }
 
     for (const sideMap of [lob.bids, lob.asks]) {
       for (const [lvl, sz] of sideMap.entries()) {
         if (lob.walls.has(lvl)) continue;
-        if (rng.nextFloat() < 0.18) {
-          const next = Math.max(0.15, sz + (rng.nextFloat() - 0.50) * 0.9);
+        if (rng.nextFloat() < 0.15) {
+          const next = Math.max(0.12 * ls, sz + (rng.nextFloat() - 0.50) * 0.85 * ls);
           sideMap.set(lvl, Number(next.toFixed(3)));
         }
       }
@@ -1338,20 +1383,22 @@
 
   // Physical market-order matching engine: walks resting book, produces real absorption & breakouts!
   function matchAggressiveOrder(lob, side, aggrBtc, rng) {
-    let remaining = Math.max(0.05, aggrBtc);
+    const tick = lob.tick;
+    const ls = lob.liqScale;
+    let remaining = Math.max(0.05 * ls, aggrBtc);
     let totalFilled = 0;
     let lastFillPx = side === "BUY" ? lob.bestAskLvl : lob.bestBidLvl;
     let lowPx = lastFillPx, highPx = lastFillPx;
     let absorbedAtWall = false;
     let steps = 0;
 
-    while (remaining > 0.01 && steps < 18) {
+    while (remaining > 0.01 * ls && steps < 18) {
       steps += 1;
       const lvl = side === "BUY" ? lob.bestAskLvl : lob.bestBidLvl;
       const bookSide = side === "BUY" ? lob.asks : lob.bids;
       let avail = bookSide.get(lvl);
-      if (avail === undefined || avail <= 0.01) {
-        avail = 0.6 + rng.nextFloat() * 1.5;
+      if (avail === undefined || avail <= 0.01 * ls) {
+        avail = (0.6 + rng.nextFloat() * 1.5) * ls;
         bookSide.set(lvl, avail);
       }
 
@@ -1364,10 +1411,10 @@
       if (lvl > highPx) highPx = lvl;
 
       const wall = lob.walls.get(lvl);
-      if (avail <= 0.02) {
+      if (avail <= 0.02 * ls) {
         if (wall && wall.type === "ICEBERG" && wall.reloads > 0) {
           wall.reloads -= 1;
-          const reloadSz = Number((6.0 + rng.nextFloat() * 10.0).toFixed(3));
+          const reloadSz = Number(((6.0 + rng.nextFloat() * 10.0) * ls).toFixed(3));
           bookSide.set(lvl, reloadSz);
           absorbedAtWall = true;
           break;
@@ -1375,22 +1422,22 @@
         bookSide.delete(lvl);
         if (wall) lob.walls.delete(lvl);
         if (side === "BUY") {
-          lob.bids.set(lvl, Number((0.4 + rng.nextFloat() * 1.2).toFixed(3)));
+          lob.bids.set(lvl, Number(((0.4 + rng.nextFloat() * 1.2) * ls).toFixed(3)));
           lob.bestBidLvl = lvl;
-          lob.bestAskLvl = lvl + BOOK_TICK;
+          lob.bestAskLvl = lvl + tick;
         } else {
-          lob.asks.set(lvl, Number((0.4 + rng.nextFloat() * 1.2).toFixed(3)));
+          lob.asks.set(lvl, Number(((0.4 + rng.nextFloat() * 1.2) * ls).toFixed(3)));
           lob.bestAskLvl = lvl;
-          lob.bestBidLvl = lvl - BOOK_TICK;
+          lob.bestBidLvl = lvl - tick;
         }
       } else {
         bookSide.set(lvl, Number(avail.toFixed(3)));
-        if (wall || avail >= 10) absorbedAtWall = true;
+        if (wall || avail >= 10 * ls) absorbedAtWall = true;
         break;
       }
     }
 
-    const micro = (rng.nextFloat() - 0.5) * (BOOK_TICK * 0.45);
+    const micro = (rng.nextFloat() - 0.5) * (tick * 0.45);
     const tradePx = Math.max(1000, lastFillPx + micro);
     return {
       price: tradePx,
@@ -1403,27 +1450,35 @@
 
   function snapshotLob(lob) {
     const snap = [];
+    const minSave = Math.max(0.02, 0.12 * lob.liqScale);
     for (const [lvl, sz] of lob.bids.entries()) {
-      if (sz >= 0.2) snap.push([lvl, Number(sz.toFixed(2))]);
+      if (sz >= minSave) snap.push([lvl, Number(sz.toFixed(2))]);
     }
     for (const [lvl, sz] of lob.asks.entries()) {
-      if (sz >= 0.2) snap.push([lvl, Number(sz.toFixed(2))]);
+      if (sz >= minSave) snap.push([lvl, Number(sz.toFixed(2))]);
     }
     snap.sort((a, b) => a[0] - b[0]);
     return snap;
   }
 
-  function lookupBarLobDepth(bar, price) {
+  // Exact aggregated depth lookup matching the active heatmap bin step (effStep)
+  function lookupBarLobDepth(bar, price, effStep = 25) {
     if (!bar || !bar.lobSnap || !bar.lobSnap.length) return 0;
-    const target = bucketPrice(price);
+    const step = Math.max(1, effStep);
+    const center = Math.round(price / step) * step;
+    const loPx = center - step * 0.5;
+    const hiPx = center + step * 0.5;
     const arr = bar.lobSnap;
-    let lo = 0, hi = arr.length - 1;
+    let lo = 0, hi = arr.length - 1, start = arr.length;
     while (lo <= hi) {
       const mid = (lo + hi) >> 1;
-      if (arr[mid][0] === target) return arr[mid][1];
-      if (arr[mid][0] < target) lo = mid + 1; else hi = mid - 1;
+      if (arr[mid][0] >= loPx) { start = mid; hi = mid - 1; } else lo = mid + 1;
     }
-    return 0;
+    let sum = 0;
+    for (let i = start; i < arr.length && arr[i][0] < hiPx; i++) {
+      sum += arr[i][1];
+    }
+    return sum;
   }
 
   function recomputeMarketRegime(m) {
@@ -1468,17 +1523,17 @@
 
   function initSymbolMarket(contract) {
     const localRng = createMulberry32((state.prng.seed ^ (contract.symbol === "BTCUSD" ? 0x13579BDF : 0x2468ACE1)) >>> 0);
-    const lob = createLimitOrderBook(contract.initialPrice * 0.996, localRng);
+    const lob = createLimitOrderBook(contract.initialPrice * 0.996, localRng, state.activeTimeframe);
     const bars = [];
     const bubbles = [];
     const barCount = 180;
     const stepMs = TF_MS[state.activeTimeframe] || 900000;
-    const tfScale = Math.sqrt(stepMs / 900000);
-    const minBubbleBtc = 6.8 * tfScale * state.riskRules.volatilityScale;
+    const ls = lob.liqScale;
+    const minBubbleBtc = 6.8 * ls * state.riskRules.volatilityScale;
     let cumPv = 0, cumV = 0, cumCvd = 0;
     let flowBias = 0;
 
-    // Simulate 180 real historical candles directly through the Unified Limit Order Book!
+    // Simulate 180 real historical candles directly through the timeframe-scaled Unified Limit Order Book!
     for (let i = 0; i < barCount; i++) {
       const ts = state.simClockUtcMs - (barCount - i) * stepMs;
       flowBias = flowBias * 0.84 + localRng.nextNormal() * 0.28;
@@ -1489,7 +1544,7 @@
       for (let b = 0; b < bursts; b++) {
         updatePassiveBookOrders(lob, localRng);
         const side = (localRng.nextNormal() + flowBias) >= 0 ? "BUY" : "SELL";
-        const burstBtc = (1.6 + Math.abs(localRng.nextNormal()) * 5.8) * tfScale * state.riskRules.volatilityScale;
+        const burstBtc = (1.6 + Math.abs(localRng.nextNormal()) * 5.8) * ls * state.riskRules.volatilityScale;
         const res = matchAggressiveOrder(lob, side, burstBtc, localRng);
         const px = snapPrice(contract, res.price);
         if (b === 0) o = px;
@@ -1498,7 +1553,7 @@
         c = px;
         v += res.filledBtc;
         if (side === "BUY") buyVol += res.filledBtc; else sellVol += res.filledBtc;
-        if (res.filledBtc >= minBubbleBtc || (res.absorbed && res.filledBtc >= 3.2 * tfScale)) {
+        if (res.filledBtc >= minBubbleBtc || (res.absorbed && res.filledBtc >= 3.2 * ls)) {
           bubbles.push({ barIdx: i, utcTsMs: ts, price: px, size: res.filledBtc, side, absorbed: res.absorbed });
         }
       }
@@ -1725,8 +1780,9 @@
             }
           }
 
+          const ls = lob.liqScale || 1.0;
           const side = (prng.nextNormal() + m.flowBias) >= 0 ? "BUY" : "SELL";
-          const aggrBtc = (0.35 + Math.abs(prng.nextNormal()) * 1.65) * state.riskRules.volatilityScale * shockMult;
+          const aggrBtc = (0.35 + Math.abs(prng.nextNormal()) * 1.65) * ls * state.riskRules.volatilityScale * shockMult;
           const match = matchAggressiveOrder(lob, side, aggrBtc, prng);
 
           const nextPx = snapPrice(contract, match.price);
@@ -1787,9 +1843,9 @@
             m.tape.unshift({ ts: state.simClockUtcMs, price: nextPx, size: volInc, side, absorbed: match.absorbed });
             if (m.tape.length > 32) m.tape.pop();
 
-            const bubbleThresh = 2.8 * Math.min(tfScale, 3.0) * state.riskRules.volatilityScale;
-            if (volInc >= bubbleThresh || (match.absorbed && volInc >= 1.6)) {
-              const pMerge = Math.max(50, 50 * tfScale);
+            const bubbleThresh = 2.8 * ls * state.riskRules.volatilityScale;
+            if (volInc >= bubbleThresh || (match.absorbed && volInc >= 1.6 * ls)) {
+              const pMerge = Math.max(lob.tick * 2, 10);
               const existing = m.bubbles.find(
                 b => b.barIdx === m.bars.length && b.side === side && Math.abs(b.price - nextPx) <= pMerge
               );
@@ -1911,11 +1967,13 @@
 
     const showCvd = state.orderFlowToggles.cvd;
     const showHeatmap = state.orderFlowToggles.heatmap;
-    const cobW = showHeatmap ? 56 : 0;
+    const cobW = showHeatmap ? 58 : 0;
     const padL = 74, padR = 78, padT = 36, timeAxisH = 20;
     const padB = showCvd ? (timeAxisH + 68) : (timeAxisH + 6);
-    const plotW = Math.max(40, W - padL - cobW - padR), plotH = Math.max(40, H - padT - padB);
+    const plotW = Math.floor(Math.max(40, W - padL - cobW - padR));
+    const plotH = Math.floor(Math.max(40, H - padT - padB));
     const axisRightX = padL + plotW + cobW;
+    const baseTick = m.lob.tick || 25;
 
     let autoMin = Infinity, autoMax = -Infinity;
     for (const b of bars) { if (b.low < autoMin) autoMin = b.low; if (b.high > autoMax) autoMax = b.high; }
@@ -1924,8 +1982,11 @@
       if (p.stopLoss) { autoMin = Math.min(autoMin, p.stopLoss); autoMax = Math.max(autoMax, p.stopLoss); }
       if (p.takeProfit) { autoMin = Math.min(autoMin, p.takeProfit); autoMax = Math.max(autoMax, p.takeProfit); }
     }
-    if (!Number.isFinite(autoMin) || !Number.isFinite(autoMax)) { autoMin = m.markPrice - 500; autoMax = m.markPrice + 500; }
-    const padRange = Math.max((autoMax - autoMin) * 0.16, BOOK_TICK * 10);
+    if (!Number.isFinite(autoMin) || !Number.isFinite(autoMax)) {
+      autoMin = m.markPrice - baseTick * 20;
+      autoMax = m.markPrice + baseTick * 20;
+    }
+    const padRange = Math.max((autoMax - autoMin) * 0.16, baseTick * 10);
     autoMin -= padRange; autoMax += padRange;
 
     let minP = autoMin, maxP = autoMax;
@@ -1933,8 +1994,8 @@
       chartView.yCenterPrice = (autoMin + autoMax) / 2;
       chartView.yManualSpan = autoMax - autoMin;
     } else {
-      const minSpan = BOOK_TICK * 8;
-      const maxSpan = Math.max(m.markPrice * 0.65, 25000);
+      const minSpan = baseTick * 8;
+      const maxSpan = Math.max(m.markPrice * 0.65, baseTick * 240);
       chartView.yManualSpan = Math.max(minSpan, Math.min(maxSpan, chartView.yManualSpan));
       minP = chartView.yCenterPrice - chartView.yManualSpan / 2;
       maxP = chartView.yCenterPrice + chartView.yManualSpan / 2;
@@ -1943,65 +2004,118 @@
     const autoBtn = document.getElementById("btn-chart-auto");
     if (autoBtn) autoBtn.classList.toggle("on-amber", !chartView.yAuto || chartView.panOffset > 0.5);
 
-    chartTransform = { minP, maxP, plotW, plotH, padL, padR, cobW, axisRightX, padT, padB, timeAxisH, W, H, bars, startIdx };
     const stepX = plotW / Math.max(bars.length, 1);
     const spanP = Math.max(maxP - minP, 1);
-    const pxPerTick = (BOOK_TICK / spanP) * plotH;
+    const pxPerBaseTick = (baseTick / spanP) * plotH;
 
-    // 1. ULTRA-FAST 60FPS PIXEL-BUFFER BOOKMAP HEATMAP (drawn BEHIND candlesticks!)
+    // Nice-multiple vertical price-bin aggregation so every timeframe & Y-zoom level stays razor-sharp
+    let groupTicks = 1;
+    if (pxPerBaseTick < 2.4) {
+      const need = 2.4 / Math.max(pxPerBaseTick, 0.015);
+      groupTicks = NICE_GROUP_MULTS.find(k => k >= need) || Math.ceil(need);
+    }
+    const effStep = baseTick * groupTicks;
+
+    chartTransform = {
+      minP, maxP, plotW, plotH, padL, padR, cobW, axisRightX, padT, padB, timeAxisH, W, H, bars, startIdx,
+      baseTick, groupTicks, effStep, loCut: m.lob.emaLo, hiCut: m.lob.emaHi
+    };
+
+    // 1. ULTRA-FAST 60FPS POST-AGGREGATION BOOKMAP HEATMAP (drawn BEHIND candlesticks!)
     if (showHeatmap && bars.length > 0) {
       const hs = state.heatmapSettings;
-      let maxVisSz = 1, visCountLob = 0;
-      for (let i = 0; i < bars.length; i++) {
+      const nBars = bars.length;
+      const hmW = plotW;
+      const hmH = plotH;
+      const firstBinPrice = Math.floor(minP / effStep) * effStep;
+      const lastBinPrice = Math.ceil(maxP / effStep) * effStep;
+      const nBins = Math.max(1, Math.round((lastBinPrice - firstBinPrice) / effStep) + 1);
+      const gridNeed = nBars * nBins;
+      if (hmGridVals.length < gridNeed) hmGridVals = new Float32Array(Math.max(gridNeed, hmGridVals.length * 2));
+      hmGridVals.fill(0, 0, gridNeed);
+
+      // Pass 1: Aggregate each bar's LOB snapshot into exact effStep bins (SUM liquidity per bin)
+      let maxVisSz = 0.01, visNonZero = 0;
+      for (let i = 0; i < nBars; i++) {
         const snap = bars[i].lobSnap;
-        if (!snap) continue;
+        if (!snap || !snap.length) continue;
+        const rowBase = i * nBins;
         for (let j = 0; j < snap.length; j++) {
           const lvl = snap[j][0];
-          if (lvl >= minP && lvl <= maxP) {
-            const sz = snap[j][1];
-            if (sz > maxVisSz) maxVisSz = sz;
-            visCountLob += 1;
-          }
+          const b = Math.round((lvl - firstBinPrice) / effStep);
+          if (b < 0 || b >= nBins) continue;
+          const prev = hmGridVals[rowBase + b];
+          const next = prev + snap[j][1];
+          hmGridVals[rowBase + b] = next;
+          if (prev === 0) visNonZero += 1;
+          if (next > maxVisSz) maxVisSz = next;
         }
       }
-      if (visCountLob >= 10) {
+
+      // Pass 2: Exact post-aggregation O(N) 256-bin percentile histogram (instant snap on TF/zoom change!)
+      if (visNonZero >= 8) {
         hmHistBins.fill(0);
         const scale = 255 / maxVisSz;
-        for (let i = 0; i < bars.length; i++) {
-          const snap = bars[i].lobSnap;
-          if (!snap) continue;
-          for (let j = 0; j < snap.length; j++) {
-            const lvl = snap[j][0];
-            if (lvl >= minP && lvl <= maxP) {
-              const bin = Math.min(255, Math.floor(snap[j][1] * scale));
-              hmHistBins[bin] += 1;
-            }
-          }
+        for (let idx = 0; idx < gridNeed; idx++) {
+          const v = hmGridVals[idx];
+          if (v <= 0) continue;
+          const hbin = Math.min(255, Math.floor(v * scale));
+          hmHistBins[hbin] += 1;
         }
-        const loTarget = Math.max(1, Math.floor((hs.lowerCutoffPct / 100) * visCountLob));
-        const hiTarget = Math.max(loTarget, Math.floor((hs.upperCutoffPct / 100) * visCountLob));
-        let cum = 0, loBin = 0, hiBin = 255;
-        let foundLo = false;
+        const loTarget = Math.max(1, Math.floor((hs.lowerCutoffPct / 100) * visNonZero));
+        const hiTarget = Math.max(loTarget, Math.floor((hs.upperCutoffPct / 100) * visNonZero));
+        let cum = 0, loBin = 0, hiBin = 255, foundLo = false;
         for (let b = 0; b < 256; b++) {
           cum += hmHistBins[b];
           if (!foundLo && cum >= loTarget) { loBin = b; foundLo = true; }
           if (cum >= hiTarget) { hiBin = b; break; }
         }
         const rawLo = (loBin / 255) * maxVisSz;
-        const rawHi = Math.max(rawLo + 1.5, (hiBin / 255) * maxVisSz);
-        m.lob.emaLo = m.lob.emaLo * 0.72 + rawLo * 0.28;
-        m.lob.emaHi = m.lob.emaHi * 0.72 + rawHi * 0.28;
+        const minSpread = Math.max(0.25, 0.8 * (m.lob.liqScale || 1) * groupTicks);
+        const rawHi = Math.max(rawLo + minSpread, (hiBin / 255) * maxVisSz);
+
+        const scaleChanged = (
+          m.lob.lastEffStep !== effStep ||
+          m.lob.lastTf !== state.activeTimeframe ||
+          m.lob.lastSpanP === null ||
+          Math.abs(spanP - m.lob.lastSpanP) / Math.max(spanP, 1) > 0.10
+        );
+        if (scaleChanged) {
+          m.lob.emaLo = rawLo;
+          m.lob.emaHi = rawHi;
+        } else {
+          m.lob.emaLo = m.lob.emaLo * 0.78 + rawLo * 0.22;
+          m.lob.emaHi = m.lob.emaHi * 0.78 + rawHi * 0.22;
+        }
+        m.lob.lastEffStep = effStep;
+        m.lob.lastSpanP = spanP;
+        m.lob.lastTf = state.activeTimeframe;
       }
 
       const loCut = m.lob.emaLo;
-      const hiCut = Math.max(loCut + 1.5, m.lob.emaHi);
+      const minCutSpread = Math.max(0.25, 0.8 * (m.lob.liqScale || 1) * groupTicks);
+      const hiCut = Math.max(loCut + minCutSpread, m.lob.emaHi);
       const invSpan = 1.0 / (hiCut - loCut);
+      chartTransform.loCut = loCut;
+      chartTransform.hiCut = hiCut;
 
-      const groupTicks = pxPerTick < 2.2 ? Math.ceil(2.2 / Math.max(pxPerTick, 0.05)) : 1;
-      const effStep = BOOK_TICK * groupTicks;
+      // Pass 3: Precompute exact seamless, non-overlapping pixel row ranges for each price bin
+      if (hmBinR0.length < nBins) {
+        hmBinR0 = new Int32Array(Math.max(nBins, hmBinR0.length * 2));
+        hmBinR1 = new Int32Array(Math.max(nBins, hmBinR1.length * 2));
+      }
+      for (let b = 0; b < nBins; b++) {
+        const priceLvl = firstBinPrice + b * effStep;
+        const yTop = ((maxP - (priceLvl + effStep * 0.5)) / spanP) * hmH;
+        const yBot = ((maxP - (priceLvl - effStep * 0.5)) / spanP) * hmH;
+        let r0 = Math.max(0, Math.round(yTop));
+        let r1 = Math.min(hmH, Math.round(yBot));
+        if (yBot < 0 || yTop >= hmH) { r0 = 0; r1 = 0; }
+        else if (r1 <= r0) { r1 = Math.min(hmH, r0 + 1); }
+        hmBinR0[b] = r0;
+        hmBinR1[b] = r1;
+      }
 
-      const hmW = Math.max(1, Math.floor(plotW));
-      const hmH = Math.max(1, Math.floor(plotH));
       if (hmOffCanvas.width !== hmW || hmOffCanvas.height !== hmH || !hmImgData) {
         hmOffCanvas.width = hmW;
         hmOffCanvas.height = hmH;
@@ -2010,106 +2124,94 @@
       }
       hmBuf32.fill(packedLut[0]);
 
-      const paintBucketCell = (x0, x1, priceLvl, sz) => {
-        if (sz <= loCut) return;
-        const norm = Math.min(1, Math.pow((sz - loCut) * invSpan, 0.78));
-        const color32 = packedLut[Math.max(1, Math.min(255, Math.round(norm * 255)))];
-        const yTopRel = ((maxP - (priceLvl + effStep * 0.5)) / spanP) * hmH;
-        const yBotRel = ((maxP - (priceLvl - effStep * 0.5)) / spanP) * hmH;
-        if (yBotRel < 0 || yTopRel >= hmH) return;
-        const r0 = Math.max(0, Math.floor(yTopRel));
-        const r1 = Math.min(hmH, Math.max(r0 + 2, Math.ceil(yBotRel)));
-        for (let row = r0; row < r1; row++) {
-          hmBuf32.fill(color32, row * hmW + x0, row * hmW + x1);
-        }
-      };
-
-      const nBars = bars.length;
       for (let i = 0; i < nBars; i++) {
-        const snap = bars[i].lobSnap;
-        if (!snap || !snap.length) continue;
         const x0 = Math.max(0, Math.floor((i * hmW) / nBars));
         const x1 = Math.min(hmW, Math.max(x0 + 1, Math.floor(((i + 1) * hmW) / nBars)));
-
-        if (groupTicks === 1) {
-          for (let j = 0; j < snap.length; j++) {
-            const lvl = snap[j][0];
-            if (lvl < minP - BOOK_TICK || lvl > maxP + BOOK_TICK) continue;
-            paintBucketCell(x0, x1, lvl, snap[j][1]);
+        const rowBase = i * nBins;
+        for (let b = 0; b < nBins; b++) {
+          const r0 = hmBinR0[b], r1 = hmBinR1[b];
+          if (r1 <= r0) continue;
+          const sz = hmGridVals[rowBase + b];
+          if (sz <= loCut) continue;
+          const norm = Math.min(1, Math.pow((sz - loCut) * invSpan, 0.78));
+          const color32 = packedLut[Math.max(1, Math.min(255, Math.round(norm * 255)))];
+          for (let row = r0; row < r1; row++) {
+            hmBuf32.fill(color32, row * hmW + x0, row * hmW + x1);
           }
-        } else {
-          let curBucket = -1, maxSz = 0;
-          for (let j = 0; j < snap.length; j++) {
-            const lvl = snap[j][0], sz = snap[j][1];
-            if (lvl < minP - effStep || lvl > maxP + effStep) continue;
-            const bkt = Math.round(lvl / effStep) * effStep;
-            if (bkt !== curBucket) {
-              if (curBucket > 0) paintBucketCell(x0, x1, curBucket, maxSz);
-              curBucket = bkt; maxSz = sz;
-            } else if (sz > maxSz) {
-              maxSz = sz;
-            }
-          }
-          if (curBucket > 0) paintBucketCell(x0, x1, curBucket, maxSz);
         }
       }
 
       hmOffCtx.putImageData(hmImgData, 0, 0);
       baseCtx.save();
       baseCtx.imageSmoothingEnabled = false;
-      baseCtx.drawImage(hmOffCanvas, padL, padT, plotW, plotH);
+      baseCtx.drawImage(hmOffCanvas, padL, padT, hmW, hmH);
       baseCtx.restore();
 
-      // 2. CURRENT ORDER BOOK (COB) RIGHT COLUMN — exact live resting BTC depth aligned 1:1 with heatmap!
+      // 2. CURRENT ORDER BOOK (COB) RIGHT COLUMN — aggregated into exact same effStep bins 1:1 with heatmap!
       const cobX = padL + plotW;
       baseCtx.fillStyle = "#070a10";
       baseCtx.fillRect(cobX, padT, cobW, plotH);
 
-      let cobMax = 5;
-      for (const [lvl, sz] of m.lob.bids.entries()) if (lvl >= minP && lvl <= maxP && sz > cobMax) cobMax = sz;
-      for (const [lvl, sz] of m.lob.asks.entries()) if (lvl >= minP && lvl <= maxP && sz > cobMax) cobMax = sz;
+      const cobAskBins = new Map();
+      const cobBidBins = new Map();
+      let cobMax = Math.max(1, hiCut * 0.5);
+      for (const [lvl, sz] of m.lob.asks.entries()) {
+        const b = Math.round((lvl - firstBinPrice) / effStep);
+        if (b < 0 || b >= nBins) continue;
+        const nv = (cobAskBins.get(b) || 0) + sz;
+        cobAskBins.set(b, nv);
+        if (nv > cobMax) cobMax = nv;
+      }
+      for (const [lvl, sz] of m.lob.bids.entries()) {
+        const b = Math.round((lvl - firstBinPrice) / effStep);
+        if (b < 0 || b >= nBins) continue;
+        const nv = (cobBidBins.get(b) || 0) + sz;
+        cobBidBins.set(b, nv);
+        if (nv > cobMax) cobMax = nv;
+      }
 
       baseCtx.save();
       baseCtx.beginPath(); baseCtx.rect(cobX, padT, cobW, plotH); baseCtx.clip();
       baseCtx.font = "600 9px 'JetBrains Mono', monospace";
       baseCtx.textAlign = "right";
-      const cobRowH = Math.max(2, Math.min(9, Math.round(pxPerTick)));
       const cobLabelYs = [];
-      const drawCobSide = (map, isAsk) => {
+      const drawCobSide = (binMap, isAsk) => {
         const entries = [];
-        for (const [lvl, sz] of map.entries()) {
-          if (lvl < minP || lvl > maxP || sz < 0.25) continue;
-          entries.push([lvl, sz]);
+        for (const [b, sz] of binMap.entries()) {
+          const r0 = hmBinR0[b], r1 = hmBinR1[b];
+          if (r1 <= r0 || sz <= loCut * 0.35) continue;
+          entries.push([b, sz, r0, r1]);
         }
-        for (const [lvl, sz] of entries) {
-          const y = Math.round(priceToY(lvl) - cobRowH / 2);
+        for (const [, sz, r0, r1] of entries) {
           const bw = Math.max(2, Math.round((sz / cobMax) * (cobW - 4)));
-          const isBig = sz >= m.lob.emaHi * 0.65;
+          const isBig = sz >= hiCut * 0.65;
+          const barH = Math.max(1, (r1 - r0) > 2 ? (r1 - r0 - 1) : (r1 - r0));
           baseCtx.fillStyle = isAsk
-            ? (isBig ? "rgba(249,96,34,0.88)" : "rgba(234,57,67,0.48)")
-            : (isBig ? "rgba(240,198,32,0.88)" : "rgba(22,199,132,0.48)");
-          baseCtx.fillRect(cobX + 1, y, bw, Math.max(2, cobRowH));
+            ? (isBig ? "rgba(249,96,34,0.90)" : "rgba(234,57,67,0.48)")
+            : (isBig ? "rgba(240,198,32,0.90)" : "rgba(22,199,132,0.48)");
+          baseCtx.fillRect(cobX + 1, padT + r0, bw, barH);
         }
         entries.sort((a, b) => b[1] - a[1]);
-        for (const [lvl, sz] of entries) {
-          if (sz < m.lob.emaHi * 0.55) break;
-          const yc = Math.round(priceToY(lvl));
+        for (const [, sz, r0, r1] of entries) {
+          if (sz < hiCut * 0.55) break;
+          const yc = Math.round(padT + (r0 + r1) / 2);
           if (yc < padT + 20 || yc > padT + plotH - 6) continue;
           if (cobLabelYs.some(ly => Math.abs(ly - yc) < 12)) continue;
           cobLabelYs.push(yc);
-          baseCtx.fillStyle = "rgba(7,10,16,0.84)";
+          const lblTxt = sz >= 100 ? String(Math.round(sz)) : sz.toFixed(1);
+          baseCtx.fillStyle = "rgba(7,10,16,0.86)";
           baseCtx.fillRect(cobX + 14, yc - 5, cobW - 16, 11);
           baseCtx.fillStyle = isAsk ? "#ffbe98" : "#fef08a";
-          baseCtx.fillText(sz.toFixed(1), axisRightX - 3, yc + 3.5);
+          baseCtx.fillText(lblTxt, axisRightX - 3, yc + 3.5);
         }
       };
-      drawCobSide(m.lob.asks, true);
-      drawCobSide(m.lob.bids, false);
+      drawCobSide(cobAskBins, true);
+      drawCobSide(cobBidBins, false);
       baseCtx.fillStyle = "rgba(7,10,16,0.95)";
       baseCtx.fillRect(cobX + 1, padT, cobW - 2, 14);
       baseCtx.fillStyle = "#9fb0c7";
       baseCtx.textAlign = "center";
-      baseCtx.fillText("COB", cobX + cobW / 2, padT + 10.5);
+      baseCtx.fillText(`COB $${effStep}`, cobX + cobW / 2, padT + 10.5);
       baseCtx.restore();
     }
 
@@ -2605,8 +2707,10 @@
       if (bars && bars.length) {
         const bIdx = Math.max(0, Math.min(bars.length - 1, Math.floor(((mouseStagePos.x - padL) / Math.max(plotW, 1)) * bars.length)));
         const bar = bars[bIdx];
-        const bucket = bucketPrice(hoverPx);
-        const depthBtc = lookupBarLobDepth(bar, hoverPx);
+        const effStep = chartTransform.effStep || m.lob.tick || 25;
+        const hiCut = chartTransform.hiCut || m.lob.emaHi;
+        const bucket = bucketPrice(hoverPx, effStep);
+        const depthBtc = lookupBarLobDepth(bar, hoverPx, effStep);
 
         let hoveredDot = null, bestDist = Infinity;
         for (const d of renderedBubbleClusters) {
@@ -2614,7 +2718,8 @@
           if (dist <= d.r + 5 && dist < bestDist) { bestDist = dist; hoveredDot = d; }
         }
 
-        let tipText = `${fmtTimeAxis(bar.utcTsMs, state.activeTimeframe)} · $${bucket.toLocaleString("en-US")} · ${depthBtc > 0 ? depthBtc.toFixed(2) + " BTC resting" : "Thin (<0.2 BTC)"}`;
+        const depthTxt = depthBtc > 0 ? `${depthBtc >= 100 ? Math.round(depthBtc) : depthBtc.toFixed(1)} BTC resting` : "Thin";
+        let tipText = `${fmtTimeAxis(bar.utcTsMs, state.activeTimeframe)} · $${bucket.toLocaleString("en-US")} ($${effStep} bin) · ${depthTxt}`;
         if (hoveredDot) {
           tipText += ` · Dot +${hoveredDot.buyVol.toFixed(1)}B/-${hoveredDot.sellVol.toFixed(1)}S${hoveredDot.absorbed ? " ABSORBED" : ""}`;
         }
@@ -2626,13 +2731,19 @@
         const ty = Math.max(padT + 6, Math.round(mouseStagePos.y - 26));
         overlayCtx.fillStyle = "rgba(8,11,16,0.94)";
         overlayCtx.fillRect(tx, ty, tw, 18);
-        overlayCtx.strokeStyle = (hoveredDot && hoveredDot.absorbed) || depthBtc >= m.lob.emaHi * 0.65 ? "#f59e0b" : "#2b374b";
+        overlayCtx.strokeStyle = (hoveredDot && hoveredDot.absorbed) || depthBtc >= hiCut * 0.65 ? "#f59e0b" : "#2b374b";
         overlayCtx.strokeRect(tx + 0.5, ty + 0.5, tw - 1, 17);
-        overlayCtx.fillStyle = (hoveredDot && hoveredDot.absorbed) || depthBtc >= m.lob.emaHi * 0.65 ? "#f59e0b" : "#e8eef5";
+        overlayCtx.fillStyle = (hoveredDot && hoveredDot.absorbed) || depthBtc >= hiCut * 0.65 ? "#f59e0b" : "#e8eef5";
         overlayCtx.fillText(tipText, tx + 8, ty + 12.5);
       }
     } else if (lobHudEl) {
-      const nextHud = `LOB Cutoff ${m.lob.emaLo.toFixed(1)}–${m.lob.emaHi.toFixed(1)} BTC` + (chartView.yAuto ? "" : " · Y:MANUAL");
+      const effStep = chartTransform.effStep || m.lob.tick || 25;
+      const gMul = chartTransform.groupTicks || 1;
+      const loCut = chartTransform.loCut !== undefined ? chartTransform.loCut : m.lob.emaLo;
+      const hiCut = chartTransform.hiCut !== undefined ? chartTransform.hiCut : m.lob.emaHi;
+      const loStr = loCut >= 10 ? String(Math.round(loCut)) : loCut.toFixed(1);
+      const hiStr = hiCut >= 10 ? String(Math.round(hiCut)) : hiCut.toFixed(1);
+      const nextHud = `HM $${effStep}${gMul > 1 ? `(${gMul}x)` : ""} ${loStr}–${hiStr} BTC` + (chartView.yAuto ? "" : " Y:MAN");
       if (nextHud !== lastHudLobText) { lobHudEl.textContent = nextHud; lastHudLobText = nextHud; }
     }
   }
@@ -2652,8 +2763,9 @@
       const curSpan = chartView.yManualSpan || (chartTransform.maxP - chartTransform.minP);
       if (chartView.yCenterPrice === null) chartView.yCenterPrice = (chartTransform.minP + chartTransform.maxP) / 2;
       const factor = e.deltaY > 0 ? 1.12 : 0.89;
-      const maxSpan = m ? Math.max(m.markPrice * 0.65, 25000) : 50000;
-      chartView.yManualSpan = Math.max(BOOK_TICK * 8, Math.min(maxSpan, curSpan * factor));
+      const baseTick = (m && m.lob && m.lob.tick) || 25;
+      const maxSpan = m ? Math.max(m.markPrice * 0.65, baseTick * 240) : 50000;
+      chartView.yManualSpan = Math.max(baseTick * 8, Math.min(maxSpan, curSpan * factor));
     } else {
       const nextVis = Math.round(chartView.visibleBars * (e.deltaY > 0 ? 1.12 : 0.89));
       const clamped = Math.max(18, Math.min(180, nextVis === chartView.visibleBars ? (e.deltaY > 0 ? nextVis + 2 : nextVis - 2) : nextVis));
@@ -2741,9 +2853,10 @@
 
     if (yDragState.active) {
       const m = market[state.activeSymbol];
-      const maxSpan = m ? Math.max(m.markPrice * 0.65, 25000) : 50000;
+      const baseTick = (m && m.lob && m.lob.tick) || 25;
+      const maxSpan = m ? Math.max(m.markPrice * 0.65, baseTick * 240) : 50000;
       const nextSpan = yDragState.startSpan * Math.exp((my - yDragState.startY) * 0.006);
-      chartView.yManualSpan = Math.max(BOOK_TICK * 8, Math.min(maxSpan, nextSpan));
+      chartView.yManualSpan = Math.max(baseTick * 8, Math.min(maxSpan, nextSpan));
       needsBaseRedraw = true; needsOfRedraw = true; needsOverlayRedraw = true;
       return;
     }
@@ -3490,15 +3603,17 @@
       else if (last.close < prevLo) structureEvent = priorUp ? "CHOCH_BEAR" : "BOS_BEAR";
     }
 
-    // Live Bookmap Order Book depth & nearest Bid / Ask resting walls
-    const nearDist = BOOK_TICK * 15;
+    // Live Bookmap Order Book depth & nearest Bid / Ask resting walls (scaled per timeframe!)
+    const nearDist = (m.lob.tick || 25) * 15;
+    const ls = m.lob.liqScale || 1.0;
+    const minWallSz = Math.max(10 * ls, m.lob.emaHi * 0.45);
     let bidDepthNear = 0, askDepthNear = 0;
     let nearestBidWall = null, nearestAskWall = null;
     for (const [lvl, sz] of m.lob.bids.entries()) {
       if (lvl <= m.lob.bestBidLvl && (m.lob.bestBidLvl - lvl) <= nearDist) bidDepthNear += sz;
       const w = m.lob.walls.get(lvl);
       const effSz = w ? Math.max(sz, w.target * 0.7) : sz;
-      if (lvl < m.lob.bestBidLvl && (w || sz >= Math.max(10, m.lob.emaHi * 0.45))) {
+      if (lvl < m.lob.bestBidLvl && (w || sz >= minWallSz)) {
         if (!nearestBidWall || effSz > nearestBidWall.size * 0.85 || lvl > nearestBidWall.price) {
           if (!nearestBidWall || lvl > nearestBidWall.price || effSz > nearestBidWall.size * 1.4) {
             nearestBidWall = { price: lvl, size: Number(sz.toFixed(2)), type: w ? w.type : "WALL" };
@@ -3510,7 +3625,7 @@
       if (lvl >= m.lob.bestAskLvl && (lvl - m.lob.bestAskLvl) <= nearDist) askDepthNear += sz;
       const w = m.lob.walls.get(lvl);
       const effSz = w ? Math.max(sz, w.target * 0.7) : sz;
-      if (lvl > m.lob.bestAskLvl && (w || sz >= Math.max(10, m.lob.emaHi * 0.45))) {
+      if (lvl > m.lob.bestAskLvl && (w || sz >= minWallSz)) {
         if (!nearestAskWall || lvl < nearestAskWall.price || effSz > nearestAskWall.size * 1.4) {
           nearestAskWall = { price: lvl, size: Number(sz.toFixed(2)), type: w ? w.type : "WALL" };
         }
@@ -3579,6 +3694,7 @@
     const c = m.contract, q = m.cone.quantiles, hIdx = m.cone.horizonBars - 1;
     const p25 = q.p25[hIdx], p50 = q.p50[hIdx], p75 = q.p75[hIdx];
     const conf = m.cone.confidenceScore, atr = Math.max(lm.atr1d, c.tickSize * 2), close = lm.close;
+    const ls = m.lob.liqScale || 1.0;
 
     const edgeAtr = (p50 - close) / atr;
     const skew = ((p75 - close) - (close - p25)) / Math.max(p75 - p25, c.tickSize);
@@ -3588,18 +3704,18 @@
 
     const ob = lm.orderBook;
     let wallPres = 0;
-    if (ob.nearestBidWall) wallPres += clamp((ob.nearestBidWall.size / 18) / Math.max(Math.abs(close - ob.nearestBidWall.price) / atr, 0.25), 0, 45);
-    if (ob.nearestAskWall) wallPres -= clamp((ob.nearestAskWall.size / 18) / Math.max(Math.abs(ob.nearestAskWall.price - close) / atr, 0.25), 0, 45);
+    if (ob.nearestBidWall) wallPres += clamp((ob.nearestBidWall.size / (18 * ls)) / Math.max(Math.abs(close - ob.nearestBidWall.price) / atr, 0.25), 0, 45);
+    if (ob.nearestAskWall) wallPres -= clamp((ob.nearestAskWall.size / (18 * ls)) / Math.max(Math.abs(ob.nearestAskWall.price - close) / atr, 0.25), 0, 45);
     const absScore = clamp((ob.recentSellAbsorption - ob.recentBuyAbsorption) * 14, -35, 35);
     const lobScore = Number(clamp(ob.imbalanceRatio * 65 + wallPres * 0.7 + absScore, -100, 100).toFixed(1));
 
     const vwapAtr = (close - lm.vwap) / atr;
-    const normCvd = lm.cvdSlope / Math.max(Math.abs(lm.cvdSlope) + 12, 12);
+    const normCvd = lm.cvdSlope / Math.max(Math.abs(lm.cvdSlope) + 12 * ls, 12 * ls);
     let flowRaw = clamp(vwapAtr * 36 + normCvd * 64, -100, 100);
     const flags = [];
-    if ((lm.priceChangePct > 0.15 || lm.emaFast > lm.emaSlow * 1.0005) && lm.cvdSlope < -0.5) {
+    if ((lm.priceChangePct > 0.15 || lm.emaFast > lm.emaSlow * 1.0005) && lm.cvdSlope < -0.5 * ls) {
       flags.push("BEARISH_CVD_DIVERGENCE"); flowRaw = Math.min(flowRaw, -18);
-    } else if ((lm.priceChangePct < -0.15 || lm.emaFast < lm.emaSlow * 0.9995) && lm.cvdSlope > 0.5) {
+    } else if ((lm.priceChangePct < -0.15 || lm.emaFast < lm.emaSlow * 0.9995) && lm.cvdSlope > 0.5 * ls) {
       flags.push("BULLISH_CVD_DIVERGENCE"); flowRaw = Math.max(flowRaw, 18);
     }
     const flowScore = Number(clamp(flowRaw, -100, 100).toFixed(1));
@@ -3626,11 +3742,11 @@
       { id: "regime", label: "Macro Regime", weight: 0.05, score: regScore, signal: sigLbl(regScore), detail: `${lm.weeklyRegime.trend} | ${lm.weeklyRegime.volBucket}` }
     ];
     let comp = pillars.reduce((s, p) => s + p.weight * p.score, 0);
-    if (comp > 12 && ob.nearestAskWall && (ob.nearestAskWall.price - close) >= 0 && (ob.nearestAskWall.price - close) < 0.4 * atr && ob.nearestAskWall.size >= 8) {
-      flags.push("OVERHEAD_ASK_WALL"); comp -= Math.min(18, ob.nearestAskWall.size * 0.6);
+    if (comp > 12 && ob.nearestAskWall && (ob.nearestAskWall.price - close) >= 0 && (ob.nearestAskWall.price - close) < 0.4 * atr && ob.nearestAskWall.size >= 8 * ls) {
+      flags.push("OVERHEAD_ASK_WALL"); comp -= Math.min(18, (ob.nearestAskWall.size / ls) * 0.6);
     }
-    if (comp < -12 && ob.nearestBidWall && (close - ob.nearestBidWall.price) >= 0 && (close - ob.nearestBidWall.price) < 0.4 * atr && ob.nearestBidWall.size >= 8) {
-      flags.push("UNDERFOOT_BID_WALL"); comp += Math.min(18, ob.nearestBidWall.size * 0.6);
+    if (comp < -12 && ob.nearestBidWall && (close - ob.nearestBidWall.price) >= 0 && (close - ob.nearestBidWall.price) < 0.4 * atr && ob.nearestBidWall.size >= 8 * ls) {
+      flags.push("UNDERFOOT_BID_WALL"); comp += Math.min(18, (ob.nearestBidWall.size / ls) * 0.6);
     }
     comp = Number(clamp(comp, -100, 100).toFixed(1));
 
@@ -4131,7 +4247,7 @@
   state.contracts.forEach(initSymbolMarket);
   document.querySelectorAll("#speed-group .btn").forEach(b => b.classList.toggle("active", Number(b.dataset.speed) === state.speedMultiplier));
   refreshLockState(); syncSettingsInputs(); syncToolbarButtons(); renderWatchlist(); renderHeaderMetrics(); renderDomAndTape(); renderBlotter(); renderConeBoxes(); switchTab(state.activeTab);
-  pushTapeEvent("BOOT", "Intergestic v1.4 ready | 60fps Pixel-Buffer Bookmap Heatmap + Y-Scale Zoom + 6-Pillar AI Analyzer", "bull");
+  pushTapeEvent("BOOT", "Intergestic v1.5 ready | Timeframe-Scaled Bookmap Heatmap + Aggregated COB + 6-Pillar AI Analyzer", "bull");
 
   setInterval(() => {
     stepSimulation(1.0); renderHeaderMetrics(); renderWatchlist(); renderDomAndTape();
