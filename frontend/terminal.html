@@ -240,11 +240,13 @@
   #canvas-overlay { z-index: 3; }
 
   #chart-hud {
-    position: absolute; top: 7px; left: 8px; z-index: 5;
-    display: flex; align-items: center; gap: 8px; pointer-events: none;
-    background: rgba(8,11,16,0.86); padding: 3px 8px; border-radius: 3px;
-    border: 1px solid var(--border-1); font-size: 10.5px;
+    position: absolute; top: 6px; left: 74px; max-width: calc(100% - 154px); z-index: 5;
+    display: flex; align-items: center; gap: 7px; height: 22px; pointer-events: none;
+    background: rgba(8,11,16,0.90); padding: 0 8px; border-radius: 3px;
+    border: 1px solid var(--border-1); font-size: 9.5px; white-space: nowrap; overflow: hidden;
   }
+  #chart-hud span { flex-shrink: 0; }
+  #hud-lob { flex-shrink: 1 !important; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   #cone-boxes-layer { position: absolute; inset: 0; z-index: 6; pointer-events: none; }
 
   /* FLOATING RESIZABLE FORECAST CONE BOX */
@@ -322,8 +324,55 @@
     background: var(--bg-0); border: 1px solid var(--border-1);
     border-radius: var(--r-sm); padding: 7px; font-size: 10px;
   }
-  .ai-bullets { margin-top: 4px; padding-left: 14px; color: var(--ink-2); }
+  .ai-stance-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
+  .ai-conv-wrap { display: flex; align-items: center; gap: 6px; margin-bottom: 5px; }
+  .ai-conv-bar {
+    position: relative; flex: 1; height: 7px; border-radius: 3px;
+    background: var(--bg-2); border: 1px solid var(--border-1); overflow: hidden;
+  }
+  .ai-conv-zero {
+    position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background: var(--ink-3); z-index: 2;
+  }
+  .ai-conv-fill {
+    position: absolute; top: 0; bottom: 0; transition: left 0.15s, width 0.15s, background 0.15s;
+  }
+  .ai-pillars { display: grid; grid-template-columns: 1fr 1fr; gap: 3px 6px; margin-bottom: 5px; }
+  .ai-pillar-item { display: flex; flex-direction: column; gap: 1px; }
+  .ai-pillar-top { display: flex; justify-content: space-between; font-size: 8.5px; color: var(--ink-2); }
+  .ai-pillar-track { position: relative; height: 4px; background: var(--bg-2); border-radius: 2px; overflow: hidden; }
+  .ai-pillar-fill { position: absolute; top: 0; bottom: 0; }
+  .ai-wall-row {
+    font-size: 9px; padding: 3px 5px; border-radius: 2px;
+    background: rgba(17,22,31,0.9); border: 1px solid var(--border-1);
+    margin-bottom: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .ai-bullets { margin-top: 4px; padding-left: 14px; color: var(--ink-2); font-size: 9.5px; }
   .ai-bullets li { margin-bottom: 2px; }
+  .ai-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-top: 6px; }
+  .ai-actions .btn, .ai-actions .of-btn { text-align: center; padding: 3px 6px; font-size: 9.5px; }
+
+  .ai-modal-backdrop {
+    position: fixed; inset: 0; z-index: 50;
+    background: rgba(3, 5, 8, 0.78); backdrop-filter: blur(2px);
+    display: flex; align-items: center; justify-content: center; padding: 20px;
+  }
+  .ai-modal {
+    width: min(880px, 94vw); max-height: 86vh;
+    background: var(--bg-1); border: 1px solid var(--border-2); border-radius: var(--r-md);
+    display: flex; flex-direction: column; overflow: hidden;
+    box-shadow: 0 18px 48px rgba(0, 0, 0, 0.75);
+  }
+  .ai-modal-head {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 9px 14px; background: var(--bg-2); border-bottom: 1px solid var(--border-1);
+  }
+  .ai-modal-body {
+    padding: 12px 14px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px;
+  }
+  .ai-modal-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .ai-stat-box {
+    background: var(--bg-0); border: 1px solid var(--border-1); border-radius: var(--r-sm); padding: 8px;
+  }
 
   /* BOTTOM BLOTTER */
   #blotter {
@@ -415,7 +464,7 @@
     <div class="bar-group">
       <div class="brand-wrap">
         <span class="brand-title">INTERGESTIC</span>
-        <span class="brand-sub">MACRO TERMINAL · BTCUSD · BTC_PERP · v1.3</span>
+        <span class="brand-sub">MACRO TERMINAL · BTCUSD · BTC_PERP · v1.4</span>
       </div>
       <span class="pill" id="badge-session">Session #30</span>
       <span class="pill">Aug 2026</span>
@@ -513,7 +562,8 @@
           <button class="of-btn" data-of="footprint">Footprint</button>
           <button class="of-btn on" data-of="bubbles">Bubbles</button>
           <button class="of-btn on" data-of="volProfile">Vol Profile</button>
-          <button class="of-btn on" data-of="vwap">VWAP</button>
+          <button class="of-btn" data-of="vwap" title="Session Volume-Weighted Average Price">VWAP</button>
+          <button class="of-btn" data-of="bbo" title="Historical Best Bid / Best Ask Trace Lines">BBO</button>
           <button class="of-btn on" data-of="cvd">CVD</button>
         </div>
         <div class="tb-row">
@@ -537,7 +587,7 @@
           <span class="of-sep"></span>
           <button class="of-btn on-amber" id="btn-toggle-cones">Cone Boxes</button>
           <button class="btn" id="btn-add-cone-box">+ Cone Box</button>
-          <button class="btn" id="btn-chart-auto" title="Reset pan/zoom to live edge">Auto</button>
+          <button class="btn" id="btn-chart-auto" title="Reset X/Y zoom &amp; pan to auto-fit live edge">Auto</button>
           <button class="btn" id="btn-run-ai">Run AI Analyzer</button>
         </div>
       </div>
@@ -612,20 +662,41 @@
             <div id="ts-tape-list" class="mono" style="max-height:84px;overflow:hidden;font-size:10px;"></div>
           </div>
 
-          <div class="panel-sec">
+          <div class="panel-sec" id="ai-section">
             <div class="panel-title">
-              <span>AI Technical Analyzer</span>
-              <span class="mono amber" id="ai-grade-badge">STAND_ASIDE</span>
+              <span style="white-space:nowrap;">AI <span class="mono cyan" style="font-size:8.5px" id="ai-engine-tag">6-PILLAR</span></span>
+              <span style="display:flex;align-items:center;gap:4px;">
+                <button class="of-btn on-amber" id="btn-ai-auto" title="Auto re-analyze on closed bars &amp; symbol/timeframe switches" style="padding:1px 5px;font-size:8.5px;">Auto</button>
+                <button class="btn" id="btn-ai-expand" title="Expand 6-pillar institutional breakdown" style="padding:1px 5px;font-size:8.5px;">Expand</button>
+                <span class="pill mono" id="ai-grade-badge" style="padding:1px 6px;font-size:9px;">NO_TRADE</span>
+              </span>
             </div>
             <div class="ai-card" id="ai-card">
-              <div style="display:flex;justify-content:space-between;margin-bottom:3px;">
-                <strong id="ai-stance" class="mono">STAND_ASIDE</strong>
-                <span class="muted mono" id="ai-flags">No conflicts</span>
+              <div class="ai-stance-row">
+                <div style="display:flex;align-items:center;gap:6px;">
+                  <strong id="ai-stance" class="mono" style="font-size:12px;">STAND_ASIDE</strong>
+                  <span class="mono muted" id="ai-rr-badge" style="font-size:9.5px;">R:R —</span>
+                </div>
+                <span class="muted mono" id="ai-asof" style="font-size:9px;">—</span>
               </div>
-              <div class="mono muted" id="ai-levels">Entry — | SL — | TP —</div>
+              <div class="ai-conv-wrap" title="Composite Conviction Score (-100 Bearish to +100 Bullish)">
+                <div class="ai-conv-bar">
+                  <div class="ai-conv-zero"></div>
+                  <div class="ai-conv-fill" id="ai-conv-fill"></div>
+                </div>
+                <span class="mono" id="ai-conv-score" style="font-size:9.5px;min-width:44px;text-align:right;">0.0</span>
+              </div>
+              <div class="ai-pillars" id="ai-pillars-grid"></div>
+              <div class="ai-wall-row mono muted" id="ai-wall-ctx">Walls: Ask — · Bid —</div>
+              <div class="mono" id="ai-levels" style="font-size:9.5px;margin-top:4px;color:var(--ink-1);">Entry — | SL — | TP —</div>
+              <div class="mono amber" id="ai-flags" style="font-size:9px;margin-top:2px;">No conflicts</div>
               <ul class="ai-bullets" id="ai-bullets">
-                <li>Click "Run AI Analyzer" or wait for closed 15m bar evaluation.</li>
+                <li>Click "Run AI Analyzer" or wait for closed bar evaluation.</li>
               </ul>
+              <div class="ai-actions">
+                <button class="btn" id="btn-ai-stage" title="Populate Order Ticket Limit / SL / TP without submitting">Stage -&gt; Ticket</button>
+                <button class="of-btn" id="btn-ai-plot" title="Toggle dashed Entry / SL / TP preview on chart">Plot Setup</button>
+              </div>
             </div>
           </div>
         </aside>
@@ -813,6 +884,24 @@
   </footer>
 </div>
 
+<!-- AI DEEP ANALYSIS MODAL -->
+<div class="ai-modal-backdrop" id="ai-modal" style="display:none;">
+  <div class="ai-modal" role="dialog" aria-modal="true" aria-labelledby="ai-modal-title">
+    <div class="ai-modal-head">
+      <div style="display:flex;align-items:center;gap:8px;">
+        <span class="brand-title" style="font-size:12px;" id="ai-modal-title">AI TECHNICAL ANALYZER · 6-PILLAR DIAGNOSTIC</span>
+        <span class="pill mono" id="ai-modal-stance">STAND_ASIDE</span>
+        <span class="mono muted" id="ai-modal-meta" style="font-size:10px;">BTCUSD · 15m</span>
+      </div>
+      <div style="display:flex;align-items:center;gap:6px;">
+        <button class="btn" id="btn-ai-modal-refresh">Re-Analyze Now</button>
+        <button class="btn" id="btn-ai-modal-close">Close [Esc]</button>
+      </div>
+    </div>
+    <div class="ai-modal-body" id="ai-modal-body"></div>
+  </div>
+</div>
+
 <script>
 (() => {
   "use strict";
@@ -862,6 +951,7 @@
   function factoryDefaultState() {
     return {
       schemaVersion: 1,
+      uiRevision: 4,
       sessionNumber: 30,
       simClockUtcMs: AUG_2026_UTC_MS,
       isPaused: false,
@@ -873,6 +963,8 @@
       activeSymbol: "BTCUSD",
       activeTimeframe: "15m",
       showConeBoxes: true,
+      aiAutoSync: true,
+      plotAiSetup: false,
       equity: 100000.0,
       realizedPnl: 0.0,
       dailyPnl: 0.0,
@@ -895,8 +987,8 @@
       journalEntries: [],
       orderFlowToggles: {
         heatmap: true, dom: true, book: true, tape: true,
-        footprint: false, bubbles: true, volProfile: true, vwap: true,
-        cvd: true, orderBlocks: true, bosChoch: true, liquidity: true
+        footprint: false, bubbles: true, volProfile: true, vwap: false,
+        bbo: false, cvd: true, orderBlocks: true, bosChoch: true, liquidity: true
       },
       heatmapSettings: {
         colormap: "thermal",
@@ -940,6 +1032,13 @@
         coneBoxes: Array.isArray(parsed.coneBoxes) && parsed.coneBoxes.length > 0 ? parsed.coneBoxes : base.coneBoxes,
         journalEntries: Array.isArray(parsed.journalEntries) ? parsed.journalEntries : []
       };
+      if ((parsed.uiRevision || 0) < 4) {
+        merged.orderFlowToggles.vwap = false;
+        merged.orderFlowToggles.bbo = false;
+        merged.uiRevision = 4;
+      }
+      if (merged.aiAutoSync === undefined) merged.aiAutoSync = true;
+      if (merged.plotAiSetup === undefined) merged.plotAiSetup = false;
       if (!merged.contracts.some(c => c.symbol === merged.activeSymbol)) merged.activeSymbol = "BTCUSD";
       if (!TF_MS[merged.activeTimeframe]) merged.activeTimeframe = "15m";
       delete merged.isDailyLossLocked;
@@ -962,13 +1061,21 @@
   let wsSocket = null;
   let wsReconnectAttempt = 0;
   let needsBaseRedraw = true;
+  let needsOfRedraw = true;
+  let needsOverlayRedraw = true;
   let lastOrderFlowDrawMs = 0;
+  let lastHudLobText = "";
   let mouseStagePos = { x: -1, y: -1, inside: false };
   let draggingLine = null;
-  let chartPanState = { active: false, startX: 0, startOffset: 0 };
-  let chartView = { visibleBars: 76, panOffset: 0 };
-  let chartTransform = { minP: 100000, maxP: 115000, plotW: 800, plotH: 400, padL: 68, padR: 72, padT: 26, padB: 68, bars: [] };
+  let chartPanState = { active: false, startX: 0, startY: 0, startOffset: 0, startCenterY: 0 };
+  let yDragState = { active: false, startY: 0, startSpan: 4000 };
+  let chartView = { visibleBars: 76, panOffset: 0, yAuto: true, yCenterPrice: null, yManualSpan: null };
+  let chartTransform = { minP: 100000, maxP: 115000, plotW: 800, plotH: 400, padL: 74, padR: 78, cobW: 56, axisRightX: 874, padT: 36, padB: 88, bars: [] };
   let closeBtnHitBoxes = []; // [{ x, y, w, h, positionId }]
+  let autoScaleBadgeBox = null;
+  let renderedBubbleClusters = [];
+  let lastAiAnalysis = null;
+  let aiRunTimer = null;
   let mapCam = { zoom: 1.0, panX: 0, panY: 0, dragging: false, startX: 0, startY: 0, origX: 0, origY: 0 };
 
   const market = {};
@@ -977,6 +1084,7 @@
   function getContract(sym) { return state.contracts.find(c => c.symbol === sym) || state.contracts[0]; }
   function snapPrice(contract, px) { return Number((Math.round(px / contract.tickSize) * contract.tickSize).toFixed(2)); }
   function fmtPrice(px) { return Number.isFinite(px) ? px.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "—"; }
+  function fmtScalePrice(px, step) { return Number.isFinite(px) ? px.toLocaleString("en-US", { minimumFractionDigits: step < 50 ? 2 : 0, maximumFractionDigits: step < 50 ? 2 : 0 }) : "—"; }
   function fmtUsd(val) { return `${val < 0 ? "-" : ""}$${Math.abs(val).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`; }
   function fmtSignedUsd(val) { return `${val >= 0 ? "+" : "-"}$${Math.abs(val).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`; }
   function fmtUtcFull(tsMs) {
@@ -986,6 +1094,12 @@
   function fmtHHMM(tsMs) {
     const d = new Date(tsMs);
     return `${String(d.getUTCHours()).padStart(2,"0")}:${String(d.getUTCMinutes()).padStart(2,"0")}`;
+  }
+  function fmtTimeAxis(tsMs, tf) {
+    const d = new Date(tsMs), p = n => String(n).padStart(2, "0");
+    if (tf === "1d") return `${p(d.getUTCMonth()+1)}/${p(d.getUTCDate())}`;
+    if (tf === "4h") return `${p(d.getUTCMonth()+1)}/${p(d.getUTCDate())} ${p(d.getUTCHours())}:00`;
+    return `${p(d.getUTCHours())}:${p(d.getUTCMinutes())}`;
   }
 
   function pushTapeEvent(category, text, tone = "") {
@@ -1072,6 +1186,42 @@
     ])
   };
 
+  // Pre-packed 32-bit LUT & reusable offscreen ImageData buffer for 60fps heatmap painting
+  const IS_LITTLE_ENDIAN = (() => {
+    const b = new ArrayBuffer(4);
+    new DataView(b).setUint32(0, 0x01020304, true);
+    return new Uint8Array(b)[0] === 0x04;
+  })();
+  const packedLut = new Uint32Array(256);
+  const hmOffCanvas = document.createElement("canvas");
+  const hmOffCtx = hmOffCanvas.getContext("2d");
+  let hmImgData = null;
+  let hmBuf32 = null;
+  const hmHistBins = new Uint32Array(256);
+
+  function packRgba32(r, g, b, a = 255) {
+    if (IS_LITTLE_ENDIAN) return ((a << 24) | (b << 16) | (g << 8) | r) >>> 0;
+    return ((r << 24) | (g << 16) | (b << 8) | a) >>> 0;
+  }
+
+  function rebuildPackedHeatmapLut() {
+    const hs = state.heatmapSettings || {};
+    const lut = HEATMAP_LUTS[hs.colormap] || HEATMAP_LUTS.thermal;
+    const dim = Math.max(0.25, Math.min(1.0, Number(hs.dimming) || 0.85));
+    const bgR = 4, bgG = 6, bgB = 9;
+    packedLut[0] = packRgba32(bgR, bgG, bgB, 255);
+    for (let i = 1; i < 256; i++) {
+      const norm = i / 255;
+      const alpha = dim * (0.28 + 0.72 * norm);
+      const rgb = lut[i];
+      const r = Math.round(bgR * (1 - alpha) + rgb[0] * alpha);
+      const g = Math.round(bgG * (1 - alpha) + rgb[1] * alpha);
+      const b = Math.round(bgB * (1 - alpha) + rgb[2] * alpha);
+      packedLut[i] = packRgba32(r, g, b, 255);
+    }
+  }
+  rebuildPackedHeatmapLut();
+
   function bucketPrice(px) { return Math.round(px / BOOK_TICK) * BOOK_TICK; }
 
   function createLimitOrderBook(initialPrice, rng) {
@@ -1084,7 +1234,8 @@
       bestBidLvl: mid - BOOK_TICK,
       bestAskLvl: mid,
       emaLo: 0.8,
-      emaHi: 22.0
+      emaHi: 22.0,
+      spoofPullCount: 0
     };
     seedBookAroundMid(lob, rng, true);
     return lob;
@@ -1092,7 +1243,7 @@
 
   function seedBookAroundMid(lob, rng, initial = false) {
     const center = Math.round((lob.bestBidLvl + lob.bestAskLvl) / 2 / BOOK_TICK) * BOOK_TICK;
-    const span = 65; // +/- $1,625 active resting depth around mid
+    const span = 88; // +/- $2,200 active resting depth around mid for vertical zoom visibility
 
     // 1. Background market-maker liquidity across active range (sparse + thin gaps!)
     for (let k = -span; k <= span; k++) {
@@ -1102,9 +1253,8 @@
         lob.asks.delete(lvl);
         if (!lob.bids.has(lvl)) {
           const dist = Math.max(1, (lob.bestBidLvl - lvl) / BOOK_TICK);
-          // Thin air pockets happen naturally when dist > 5 and random < 0.35
           const thin = dist > 4 && rng.nextFloat() < 0.32;
-          const sz = thin ? (0.15 + rng.nextFloat() * 0.45) : (0.6 + Math.exp(-dist / 14) * 2.8 + rng.nextFloat() * 2.2);
+          const sz = thin ? (0.15 + rng.nextFloat() * 0.45) : (0.6 + Math.exp(-dist / 16) * 2.8 + rng.nextFloat() * 2.2);
           lob.bids.set(lvl, Number(sz.toFixed(3)));
         }
       } else if (lvl >= lob.bestAskLvl) {
@@ -1112,21 +1262,20 @@
         if (!lob.asks.has(lvl)) {
           const dist = Math.max(1, (lvl - lob.bestAskLvl) / BOOK_TICK);
           const thin = dist > 4 && rng.nextFloat() < 0.32;
-          const sz = thin ? (0.15 + rng.nextFloat() * 0.45) : (0.6 + Math.exp(-dist / 14) * 2.8 + rng.nextFloat() * 2.2);
+          const sz = thin ? (0.15 + rng.nextFloat() * 0.45) : (0.6 + Math.exp(-dist / 16) * 2.8 + rng.nextFloat() * 2.2);
           lob.asks.set(lvl, Number(sz.toFixed(3)));
         }
       }
     }
 
     // 2. Institutional walls, Iceberg reloads & occasional Spoofed walls at structural/round levels
-    const wantWalls = initial ? 10 : 0;
-    const maxWalls = 14;
+    const wantWalls = initial ? 12 : 0;
+    const maxWalls = 16;
     if (lob.walls.size < maxWalls && (initial || rng.nextFloat() < 0.16)) {
       const toAdd = initial ? wantWalls : 1;
       for (let w = 0; w < toAdd; w++) {
-        // Prefer psychological $250 / $500 levels or key offsets 6..48 ticks away from price
         const side = rng.nextFloat() < 0.5 ? "BID" : "ASK";
-        const offsetTicks = Math.floor(5 + rng.nextFloat() * 44);
+        const offsetTicks = Math.floor(5 + rng.nextFloat() * 68);
         let rawLvl = side === "BID" ? (lob.bestBidLvl - offsetTicks * BOOK_TICK) : (lob.bestAskLvl + offsetTicks * BOOK_TICK);
         if (rng.nextFloat() < 0.65) rawLvl = Math.round(rawLvl / 250) * 250;
         const lvl = bucketPrice(rawLvl);
@@ -1148,15 +1297,14 @@
       }
     }
 
-    // 3. Prune far-away inactive levels beyond +/- 90 ticks
-    const minKeep = center - 90 * BOOK_TICK, maxKeep = center + 90 * BOOK_TICK;
+    // 3. Prune far-away inactive levels beyond +/- 115 ticks
+    const minKeep = center - 115 * BOOK_TICK, maxKeep = center + 115 * BOOK_TICK;
     for (const k of lob.bids.keys()) if (k < minKeep || k > lob.bestBidLvl) lob.bids.delete(k);
     for (const k of lob.asks.keys()) if (k > maxKeep || k < lob.bestAskLvl) lob.asks.delete(k);
     for (const k of lob.walls.keys()) if (k < minKeep || k > maxKeep) lob.walls.delete(k);
   }
 
   function updatePassiveBookOrders(lob, rng) {
-    // Evolve wall lifecycles (spoof pulls ahead of price, TTL decay, slight passive additions/cancels)
     for (const [lvl, w] of lob.walls.entries()) {
       w.ttl -= 1;
       const distTicks = w.side === "BID"
@@ -1164,20 +1312,18 @@
         : (lvl - lob.bestAskLvl) / BOOK_TICK;
       const bookSide = w.side === "BID" ? lob.bids : lob.asks;
 
-      // Spoof pull: disappears abruptly when price gets within 2..3 ticks OR TTL expires
       if ((w.type === "SPOOF" && distTicks <= 3) || w.ttl <= 0 || distTicks < 0) {
+        if (w.type === "SPOOF" && distTicks <= 3) lob.spoofPullCount += 1;
         const cur = bookSide.get(lvl) || 0;
         bookSide.set(lvl, Number(Math.max(0.4, cur * 0.14).toFixed(3)));
         lob.walls.delete(lvl);
         continue;
       }
-      // Gentle real-time queue fluctuation on resting institutional wall
       const cur = bookSide.get(lvl) || w.target;
       const delta = (rng.nextFloat() - 0.49) * 1.4;
       bookSide.set(lvl, Number(Math.max(2.0, cur + delta).toFixed(3)));
     }
 
-    // Cont-Stoikov-Talreja style passive arrivals & cancellations on non-wall levels
     for (const sideMap of [lob.bids, lob.asks]) {
       for (const [lvl, sz] of sideMap.entries()) {
         if (lob.walls.has(lvl)) continue;
@@ -1219,7 +1365,6 @@
 
       const wall = lob.walls.get(lvl);
       if (avail <= 0.02) {
-        // Iceberg reload absorbs next hit before allowing breakout
         if (wall && wall.type === "ICEBERG" && wall.reloads > 0) {
           wall.reloads -= 1;
           const reloadSz = Number((6.0 + rng.nextFloat() * 10.0).toFixed(3));
@@ -1227,11 +1372,9 @@
           absorbedAtWall = true;
           break;
         }
-        // Level fully consumed! Price breaks cleanly into next tick
         bookSide.delete(lvl);
         if (wall) lob.walls.delete(lvl);
         if (side === "BUY") {
-          // Former ask level becomes thin resting bid behind price
           lob.bids.set(lvl, Number((0.4 + rng.nextFloat() * 1.2).toFixed(3)));
           lob.bestBidLvl = lvl;
           lob.bestAskLvl = lvl + BOOK_TICK;
@@ -1241,14 +1384,12 @@
           lob.bestBidLvl = lvl - BOOK_TICK;
         }
       } else {
-        // Resting wall absorbed remaining market order — price stalls here!
         bookSide.set(lvl, Number(avail.toFixed(3)));
         if (wall || avail >= 10) absorbedAtWall = true;
         break;
       }
     }
 
-    // Keep tight realistic spread (1 tick = $25 bucket, sub-tick micro-jitter inside spread)
     const micro = (rng.nextFloat() - 0.5) * (BOOK_TICK * 0.45);
     const tradePx = Math.max(1000, lastFillPx + micro);
     return {
@@ -1260,7 +1401,6 @@
     };
   }
 
-  // Record exact compact LOB snapshot [priceLvl, sizeBTC] for historical heatmap column
   function snapshotLob(lob) {
     const snap = [];
     for (const [lvl, sz] of lob.bids.entries()) {
@@ -1273,7 +1413,6 @@
     return snap;
   }
 
-  // Lookup exact resting BTC size at (bar, price) for the interactive Bookmap Crosshair Inspector
   function lookupBarLobDepth(bar, price) {
     if (!bar || !bar.lobSnap || !bar.lobSnap.length) return 0;
     const target = bucketPrice(price);
@@ -1287,14 +1426,55 @@
     return 0;
   }
 
+  function recomputeMarketRegime(m) {
+    const all = [...m.bars, m.currentBar].filter(Boolean);
+    if (all.length < 15) {
+      m.weeklyRegime = { trend: "RANGE", volBucket: "NORMAL_VOL", regimeTag: "RANGE|NORMAL_VOL" };
+      return;
+    }
+    const k20 = 2 / 21, k60 = 2 / 61;
+    let ema20 = all[0].close, ema60 = all[0].close;
+    const rets = [];
+    for (let i = 1; i < all.length; i++) {
+      const c = all[i].close;
+      ema20 = c * k20 + ema20 * (1 - k20);
+      ema60 = c * k60 + ema60 * (1 - k60);
+      rets.push(Math.log(Math.max(c, 1) / Math.max(all[i - 1].close, 1)));
+    }
+    let trend = "RANGE";
+    if (ema20 > ema60 * 1.003) trend = "UPTREND";
+    else if (ema20 < ema60 * 0.997) trend = "DOWNTREND";
+
+    const slice = rets.slice(-24);
+    const mean = slice.reduce((s, r) => s + r, 0) / Math.max(slice.length, 1);
+    const varSum = slice.reduce((s, r) => s + (r - mean) * (r - mean), 0) / Math.max(slice.length, 1);
+    const vol = Math.sqrt(varSum);
+    const stepMs = TF_MS[state.activeTimeframe] || 900000;
+    const expVol = (m.contract.annualizedVol / Math.sqrt((365 * 86400000) / stepMs)) * state.riskRules.volatilityScale;
+    let volBucket = "NORMAL_VOL";
+    if (vol < expVol * 0.72) volBucket = "LOW_VOL";
+    else if (vol > expVol * 1.35) volBucket = "HIGH_VOL";
+    m.weeklyRegime = { trend, volBucket, regimeTag: `${trend}|${volBucket}` };
+  }
+
+  function scheduleAutoAi(delayMs = 80) {
+    if (!state.aiAutoSync) return;
+    if (aiRunTimer) clearTimeout(aiRunTimer);
+    aiRunTimer = setTimeout(() => {
+      aiRunTimer = null;
+      if (typeof runAiAnalyzer === "function") runAiAnalyzer(true);
+    }, delayMs);
+  }
+
   function initSymbolMarket(contract) {
     const localRng = createMulberry32((state.prng.seed ^ (contract.symbol === "BTCUSD" ? 0x13579BDF : 0x2468ACE1)) >>> 0);
-    const lob = createLimitOrderBook(contract.initialPrice * 0.992, localRng);
+    const lob = createLimitOrderBook(contract.initialPrice * 0.996, localRng);
     const bars = [];
     const bubbles = [];
     const barCount = 180;
     const stepMs = TF_MS[state.activeTimeframe] || 900000;
     const tfScale = Math.sqrt(stepMs / 900000);
+    const minBubbleBtc = 6.8 * tfScale * state.riskRules.volatilityScale;
     let cumPv = 0, cumV = 0, cumCvd = 0;
     let flowBias = 0;
 
@@ -1305,7 +1485,6 @@
       let o = snapPrice(contract, (lob.bestBidLvl + lob.bestAskLvl) / 2);
       let h = o, l = o, c = o, v = 0, buyVol = 0, sellVol = 0;
 
-      // Run 5 physical LOB matching sub-bursts per historical bar
       const bursts = 5;
       for (let b = 0; b < bursts; b++) {
         updatePassiveBookOrders(lob, localRng);
@@ -1319,8 +1498,8 @@
         c = px;
         v += res.filledBtc;
         if (side === "BUY") buyVol += res.filledBtc; else sellVol += res.filledBtc;
-        if (res.filledBtc >= 5.5 || res.absorbed) {
-          bubbles.push({ barIdx: i, price: px, size: res.filledBtc, side, absorbed: res.absorbed });
+        if (res.filledBtc >= minBubbleBtc || (res.absorbed && res.filledBtc >= 3.2 * tfScale)) {
+          bubbles.push({ barIdx: i, utcTsMs: ts, price: px, size: res.filledBtc, side, absorbed: res.absorbed });
         }
       }
 
@@ -1340,7 +1519,7 @@
       });
     }
 
-    // 200 purged non-overlapping historical Bitcoin daily analogues
+    // 200 purged non-overlapping historical Bitcoin daily analogues (neutral zero-centered drift)
     const analogues = [];
     let weightSum = 0;
     const regimes = ["UPTREND|NORMAL_VOL", "UPTREND|HIGH_VOL", "RANGE|LOW_VOL", "RANGE|NORMAL_VOL", "DOWNTREND|HIGH_VOL"];
@@ -1351,7 +1530,7 @@
       const sim = Number((1 / (1 + d)).toFixed(4));
       const w = Math.exp(-d / 0.75);
       weightSum += w;
-      const drift = (localRng.nextFloat() - 0.44) * 0.35;
+      const drift = (localRng.nextFloat() - 0.50) * 0.38;
       const path = [];
       let acc = 0;
       for (let h = 0; h < 15; h++) { acc += drift + localRng.nextNormal() * 0.45; path.push(Number(acc.toFixed(4))); }
@@ -1379,12 +1558,13 @@
       bid: snapPrice(contract, lob.bestBidLvl),
       ask: snapPrice(contract, lob.bestAskLvl),
       dom: { bids: [], asks: [] },
-      tape: [], bubbles: bubbles.slice(-120), analogues, cone: null,
-      weeklyRegime: { trend: "UPTREND", volBucket: "NORMAL_VOL", regimeTag: "UPTREND|NORMAL_VOL" },
+      tape: [], bubbles: bubbles.slice(-450), analogues, cone: null,
+      weeklyRegime: { trend: "RANGE", volBucket: "NORMAL_VOL", regimeTag: "RANGE|NORMAL_VOL" },
       empiricalCoverage90: 0.90, conformalAdjusted: false,
       flowBias, cumPv, cumV, cumCvd
     };
     market[contract.symbol] = m;
+    recomputeMarketRegime(m);
     rebuildDom(m);
     recomputeCone(m, 5);
   }
@@ -1522,6 +1702,8 @@
       const subSteps = state.mode === "LIVE_WS" ? 1 : state.speedMultiplier;
       const stepMs = Math.round(fixedDtSec * 1000);
       const tfMs = TF_MS[state.activeTimeframe] || 900000;
+      const tfScale = Math.sqrt(tfMs / 900000);
+      let activeBarClosed = false;
 
       for (let s = 0; s < subSteps; s++) {
         state.simClockUtcMs += stepMs;
@@ -1531,10 +1713,8 @@
           const m = market[contract.symbol];
           const lob = m.lob;
 
-          // Update passive resting book orders & wall lifecycles
           updatePassiveBookOrders(lob, prng);
 
-          // Evolve directional order-flow impulse + occasional macro shock bursts
           m.flowBias = m.flowBias * 0.94 + prng.nextNormal() * 0.14;
           let shockMult = 1.0;
           if (prng.nextFloat() < state.riskRules.newsFrequency * 0.00025) {
@@ -1561,7 +1741,6 @@
 
           const cb = m.currentBar;
           if (barBucket > cb.utcTsMs) {
-            // Freeze completed candle with its exact recorded LOB snapshot
             cb.bestBid = lob.bestBidLvl;
             cb.bestAsk = lob.bestAskLvl;
             cb.lobSnap = snapshotLob(lob);
@@ -1571,11 +1750,13 @@
               m.bubbles.forEach(b => { b.barIdx -= 1; });
               m.bubbles = m.bubbles.filter(b => b.barIdx >= 0);
             }
+            recomputeMarketRegime(m);
             updateAnaloguesOnBarClose(m, cb);
             recomputeCone(m, 5);
             lastBarWallTs = Date.now();
             needsBaseRedraw = true;
             if (contract.symbol === state.activeSymbol) {
+              activeBarClosed = true;
               pushTapeEvent("BAR", `${state.activeTimeframe} close ${contract.symbol} @ ${fmtPrice(cb.close)} | Conf ${m.cone.confidenceScore}`, "cyan");
             }
             m.currentBar = {
@@ -1605,9 +1786,22 @@
             cb.lobSnap = snapshotLob(lob);
             m.tape.unshift({ ts: state.simClockUtcMs, price: nextPx, size: volInc, side, absorbed: match.absorbed });
             if (m.tape.length > 32) m.tape.pop();
-            if (volInc >= 2.2 || match.absorbed) {
-              m.bubbles.push({ barIdx: m.bars.length, price: nextPx, size: volInc, side, absorbed: match.absorbed });
-              if (m.bubbles.length > 140) m.bubbles.shift();
+
+            const bubbleThresh = 2.8 * Math.min(tfScale, 3.0) * state.riskRules.volatilityScale;
+            if (volInc >= bubbleThresh || (match.absorbed && volInc >= 1.6)) {
+              const pMerge = Math.max(50, 50 * tfScale);
+              const existing = m.bubbles.find(
+                b => b.barIdx === m.bars.length && b.side === side && Math.abs(b.price - nextPx) <= pMerge
+              );
+              if (existing) {
+                const tot = existing.size + volInc;
+                existing.price = snapPrice(contract, (existing.price * existing.size + nextPx * volInc) / Math.max(tot, 1e-6));
+                existing.size = Number(tot.toFixed(3));
+                existing.absorbed = existing.absorbed || match.absorbed;
+              } else {
+                m.bubbles.push({ barIdx: m.bars.length, utcTsMs: cb.utcTsMs, price: nextPx, size: volInc, side, absorbed: match.absorbed });
+                if (m.bubbles.length > 450) m.bubbles.shift();
+              }
             }
             rebuildDom(m);
           }
@@ -1617,6 +1811,9 @@
       state.equity = Number((100000.0 + state.realizedPnl + totalUnrealizedPnl()).toFixed(2));
       refreshLockState();
       needsBaseRedraw = true;
+      needsOfRedraw = true;
+      needsOverlayRedraw = true;
+      if (activeBarClosed) scheduleAutoAi(50);
     } catch (err) {
       droppedTicks += 1;
       console.error("stepSimulation isolated error:", err);
@@ -1648,16 +1845,42 @@
   const ofCtx = ofCanvas.getContext("2d");
   const overlayCtx = overlayCanvas.getContext("2d");
 
+  function getNicePriceStep(span, targetLines = 7) {
+    const raw = Math.max(span, 10) / Math.max(targetLines, 2);
+    const steps = [10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000, 25000];
+    for (const s of steps) if (s >= raw) return s;
+    return 25000;
+  }
+
+  function drawPillLabel(ctx, text, x, y, fg, borderCol) {
+    ctx.save();
+    ctx.font = "600 9.5px 'JetBrains Mono', monospace";
+    const w = Math.ceil(ctx.measureText(text).width) + 10;
+    const h = 15;
+    ctx.fillStyle = "rgba(6,9,14,0.88)";
+    ctx.fillRect(x, y, w, h);
+    ctx.strokeStyle = borderCol;
+    ctx.lineWidth = 1;
+    ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+    ctx.fillStyle = fg;
+    ctx.textAlign = "left";
+    ctx.fillText(text, x + 5, y + 11);
+    ctx.restore();
+    return w;
+  }
+
   function syncCanvasSizes() {
     const rect = stageEl.getBoundingClientRect();
     const w = Math.max(1, Math.floor(rect.width)), h = Math.max(1, Math.floor(rect.height));
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const dpr = Math.min(window.devicePixelRatio || 1, 3);
     for (const cv of [baseCanvas, ofCanvas, overlayCanvas]) {
       if (cv.width !== Math.floor(w * dpr) || cv.height !== Math.floor(h * dpr)) {
         cv.width = Math.floor(w * dpr); cv.height = Math.floor(h * dpr);
       }
     }
     needsBaseRedraw = true;
+    needsOfRedraw = true;
+    needsOverlayRedraw = true;
   }
   new ResizeObserver(syncCanvasSizes).observe(stageEl);
 
@@ -1670,16 +1893,16 @@
     return maxP - ((y - padT) / Math.max(plotH, 1)) * (maxP - minP);
   }
 
-  // Layer 0: Base canvas (Grid, Time- & Price-Locked Bookmap Heatmap BEHIND candles, Current Order Book COB column, Volume Profile, Candlesticks, VWAP, BBO)
+  // Layer 0: Base canvas (Grid, 60fps ImageData Bookmap Heatmap BEHIND candles, COB column, Volume Profile, Crisp Candlesticks, Time Ruler)
   function drawBaseLayer(m) {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const dpr = Math.min(window.devicePixelRatio || 1, 3);
     const W = baseCanvas.width / dpr, H = baseCanvas.height / dpr;
     baseCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
     baseCtx.fillStyle = "#040609";
     baseCtx.fillRect(0, 0, W, H);
 
     const allBars = [...m.bars, m.currentBar];
-    const visCount = Math.max(20, Math.min(180, chartView.visibleBars));
+    const visCount = Math.max(18, Math.min(180, chartView.visibleBars));
     const maxPan = Math.max(0, allBars.length - visCount);
     chartView.panOffset = Math.max(0, Math.min(maxPan, chartView.panOffset));
     const endIdx = allBars.length - Math.floor(chartView.panOffset);
@@ -1688,122 +1911,159 @@
 
     const showCvd = state.orderFlowToggles.cvd;
     const showHeatmap = state.orderFlowToggles.heatmap;
-    const cobW = showHeatmap ? 56 : 0; // Dedicated Bookmap Current Order Book (COB) gutter beside right price scale
-    const padL = 66, padR = 72, padT = 28, padB = showCvd ? 82 : 24;
+    const cobW = showHeatmap ? 56 : 0;
+    const padL = 74, padR = 78, padT = 36, timeAxisH = 20;
+    const padB = showCvd ? (timeAxisH + 68) : (timeAxisH + 6);
     const plotW = Math.max(40, W - padL - cobW - padR), plotH = Math.max(40, H - padT - padB);
     const axisRightX = padL + plotW + cobW;
 
-    let minP = Infinity, maxP = -Infinity;
-    for (const b of bars) { if (b.low < minP) minP = b.low; if (b.high > maxP) maxP = b.high; }
+    let autoMin = Infinity, autoMax = -Infinity;
+    for (const b of bars) { if (b.low < autoMin) autoMin = b.low; if (b.high > autoMax) autoMax = b.high; }
     for (const p of state.positions) {
       if (p.symbol !== m.contract.symbol) continue;
-      if (p.stopLoss) { minP = Math.min(minP, p.stopLoss); maxP = Math.max(maxP, p.stopLoss); }
-      if (p.takeProfit) { minP = Math.min(minP, p.takeProfit); maxP = Math.max(maxP, p.takeProfit); }
+      if (p.stopLoss) { autoMin = Math.min(autoMin, p.stopLoss); autoMax = Math.max(autoMax, p.stopLoss); }
+      if (p.takeProfit) { autoMin = Math.min(autoMin, p.takeProfit); autoMax = Math.max(autoMax, p.takeProfit); }
     }
-    const padRange = Math.max((maxP - minP) * 0.16, BOOK_TICK * 8);
-    minP -= padRange; maxP += padRange;
-    chartTransform = { minP, maxP, plotW, plotH, padL, padR, cobW, axisRightX, padT, padB, W, H, bars, startIdx };
+    if (!Number.isFinite(autoMin) || !Number.isFinite(autoMax)) { autoMin = m.markPrice - 500; autoMax = m.markPrice + 500; }
+    const padRange = Math.max((autoMax - autoMin) * 0.16, BOOK_TICK * 10);
+    autoMin -= padRange; autoMax += padRange;
+
+    let minP = autoMin, maxP = autoMax;
+    if (chartView.yAuto || chartView.yCenterPrice === null || chartView.yManualSpan === null) {
+      chartView.yCenterPrice = (autoMin + autoMax) / 2;
+      chartView.yManualSpan = autoMax - autoMin;
+    } else {
+      const minSpan = BOOK_TICK * 8;
+      const maxSpan = Math.max(m.markPrice * 0.65, 25000);
+      chartView.yManualSpan = Math.max(minSpan, Math.min(maxSpan, chartView.yManualSpan));
+      minP = chartView.yCenterPrice - chartView.yManualSpan / 2;
+      maxP = chartView.yCenterPrice + chartView.yManualSpan / 2;
+    }
+
+    const autoBtn = document.getElementById("btn-chart-auto");
+    if (autoBtn) autoBtn.classList.toggle("on-amber", !chartView.yAuto || chartView.panOffset > 0.5);
+
+    chartTransform = { minP, maxP, plotW, plotH, padL, padR, cobW, axisRightX, padT, padB, timeAxisH, W, H, bars, startIdx };
     const stepX = plotW / Math.max(bars.length, 1);
+    const spanP = Math.max(maxP - minP, 1);
+    const pxPerTick = (BOOK_TICK / spanP) * plotH;
 
-    // 1. REAL TIME- & PRICE-LOCKED BOOKMAP HEATMAP (drawn BEHIND candlesticks!)
-    if (showHeatmap) {
+    // 1. ULTRA-FAST 60FPS PIXEL-BUFFER BOOKMAP HEATMAP (drawn BEHIND candlesticks!)
+    if (showHeatmap && bars.length > 0) {
       const hs = state.heatmapSettings;
-      const lut = HEATMAP_LUTS[hs.colormap] || HEATMAP_LUTS.thermal;
-      const dim = Math.max(0.25, Math.min(1.0, Number(hs.dimming) || 0.85));
-
-      // Compute adaptive percentile Upper & Lower Cutoffs across visible resting sizes
-      const visSizes = [];
+      let maxVisSz = 1, visCountLob = 0;
       for (let i = 0; i < bars.length; i++) {
         const snap = bars[i].lobSnap;
         if (!snap) continue;
         for (let j = 0; j < snap.length; j++) {
           const lvl = snap[j][0];
-          if (lvl >= minP && lvl <= maxP) visSizes.push(snap[j][1]);
+          if (lvl >= minP && lvl <= maxP) {
+            const sz = snap[j][1];
+            if (sz > maxVisSz) maxVisSz = sz;
+            visCountLob += 1;
+          }
         }
       }
-      if (visSizes.length >= 10) {
-        visSizes.sort((a, b) => a - b);
-        const loIdx = Math.min(visSizes.length - 1, Math.floor((hs.lowerCutoffPct / 100) * visSizes.length));
-        const hiIdx = Math.min(visSizes.length - 1, Math.floor((hs.upperCutoffPct / 100) * visSizes.length));
-        const rawLo = visSizes[loIdx];
-        const rawHi = Math.max(rawLo + 1.5, visSizes[hiIdx]);
-        // Smooth EMA contrast stabilization so live ticks never flicker
+      if (visCountLob >= 10) {
+        hmHistBins.fill(0);
+        const scale = 255 / maxVisSz;
+        for (let i = 0; i < bars.length; i++) {
+          const snap = bars[i].lobSnap;
+          if (!snap) continue;
+          for (let j = 0; j < snap.length; j++) {
+            const lvl = snap[j][0];
+            if (lvl >= minP && lvl <= maxP) {
+              const bin = Math.min(255, Math.floor(snap[j][1] * scale));
+              hmHistBins[bin] += 1;
+            }
+          }
+        }
+        const loTarget = Math.max(1, Math.floor((hs.lowerCutoffPct / 100) * visCountLob));
+        const hiTarget = Math.max(loTarget, Math.floor((hs.upperCutoffPct / 100) * visCountLob));
+        let cum = 0, loBin = 0, hiBin = 255;
+        let foundLo = false;
+        for (let b = 0; b < 256; b++) {
+          cum += hmHistBins[b];
+          if (!foundLo && cum >= loTarget) { loBin = b; foundLo = true; }
+          if (cum >= hiTarget) { hiBin = b; break; }
+        }
+        const rawLo = (loBin / 255) * maxVisSz;
+        const rawHi = Math.max(rawLo + 1.5, (hiBin / 255) * maxVisSz);
         m.lob.emaLo = m.lob.emaLo * 0.72 + rawLo * 0.28;
         m.lob.emaHi = m.lob.emaHi * 0.72 + rawHi * 0.28;
       }
+
       const loCut = m.lob.emaLo;
       const hiCut = Math.max(loCut + 1.5, m.lob.emaHi);
       const invSpan = 1.0 / (hiCut - loCut);
 
-      // Peak-preserving vertical aggregation when zoomed far out (Bookmap Vertical Filter)
-      const pxPerTick = (BOOK_TICK / Math.max(maxP - minP, 1)) * plotH;
       const groupTicks = pxPerTick < 2.2 ? Math.ceil(2.2 / Math.max(pxPerTick, 0.05)) : 1;
       const effStep = BOOK_TICK * groupTicks;
-      const rowH = Math.max(2, Math.ceil((effStep / Math.max(maxP - minP, 1)) * plotH));
 
-      baseCtx.save();
-      baseCtx.imageSmoothingEnabled = false;
-      baseCtx.beginPath();
-      baseCtx.rect(padL, padT, plotW, plotH);
-      baseCtx.clip();
+      const hmW = Math.max(1, Math.floor(plotW));
+      const hmH = Math.max(1, Math.floor(plotH));
+      if (hmOffCanvas.width !== hmW || hmOffCanvas.height !== hmH || !hmImgData) {
+        hmOffCanvas.width = hmW;
+        hmOffCanvas.height = hmH;
+        hmImgData = hmOffCtx.createImageData(hmW, hmH);
+        hmBuf32 = new Uint32Array(hmImgData.data.buffer);
+      }
+      hmBuf32.fill(packedLut[0]);
 
-      const colW = Math.ceil(stepX);
-      for (let i = 0; i < bars.length; i++) {
+      const paintBucketCell = (x0, x1, priceLvl, sz) => {
+        if (sz <= loCut) return;
+        const norm = Math.min(1, Math.pow((sz - loCut) * invSpan, 0.78));
+        const color32 = packedLut[Math.max(1, Math.min(255, Math.round(norm * 255)))];
+        const yTopRel = ((maxP - (priceLvl + effStep * 0.5)) / spanP) * hmH;
+        const yBotRel = ((maxP - (priceLvl - effStep * 0.5)) / spanP) * hmH;
+        if (yBotRel < 0 || yTopRel >= hmH) return;
+        const r0 = Math.max(0, Math.floor(yTopRel));
+        const r1 = Math.min(hmH, Math.max(r0 + 2, Math.ceil(yBotRel)));
+        for (let row = r0; row < r1; row++) {
+          hmBuf32.fill(color32, row * hmW + x0, row * hmW + x1);
+        }
+      };
+
+      const nBars = bars.length;
+      for (let i = 0; i < nBars; i++) {
         const snap = bars[i].lobSnap;
         if (!snap || !snap.length) continue;
-        const x = Math.floor(padL + i * stepX);
+        const x0 = Math.max(0, Math.floor((i * hmW) / nBars));
+        const x1 = Math.min(hmW, Math.max(x0 + 1, Math.floor(((i + 1) * hmW) / nBars)));
 
         if (groupTicks === 1) {
           for (let j = 0; j < snap.length; j++) {
-            const lvl = snap[j][0], sz = snap[j][1];
-            if (lvl < minP || lvl > maxP || sz <= loCut) continue;
-            const norm = Math.min(1, Math.pow((sz - loCut) * invSpan, 0.78));
-            const idx = Math.max(1, Math.min(255, Math.round(norm * 255)));
-            const rgb = lut[idx];
-            const y = Math.round(priceToY(lvl) - rowH / 2);
-            baseCtx.fillStyle = `rgba(${rgb[0]},${rgb[1]},${rgb[2]},${(dim * (0.28 + 0.72 * norm)).toFixed(2)})`;
-            baseCtx.fillRect(x, y, colW, rowH);
+            const lvl = snap[j][0];
+            if (lvl < minP - BOOK_TICK || lvl > maxP + BOOK_TICK) continue;
+            paintBucketCell(x0, x1, lvl, snap[j][1]);
           }
         } else {
-          // Peak-preserving max aggregation so institutional walls never vanish when zoomed out
           let curBucket = -1, maxSz = 0;
           for (let j = 0; j < snap.length; j++) {
             const lvl = snap[j][0], sz = snap[j][1];
-            if (lvl < minP || lvl > maxP) continue;
+            if (lvl < minP - effStep || lvl > maxP + effStep) continue;
             const bkt = Math.round(lvl / effStep) * effStep;
             if (bkt !== curBucket) {
-              if (curBucket > 0 && maxSz > loCut) {
-                const norm = Math.min(1, Math.pow((maxSz - loCut) * invSpan, 0.78));
-                const rgb = lut[Math.max(1, Math.min(255, Math.round(norm * 255)))];
-                const y = Math.round(priceToY(curBucket) - rowH / 2);
-                baseCtx.fillStyle = `rgba(${rgb[0]},${rgb[1]},${rgb[2]},${(dim * (0.28 + 0.72 * norm)).toFixed(2)})`;
-                baseCtx.fillRect(x, y, colW, rowH);
-              }
+              if (curBucket > 0) paintBucketCell(x0, x1, curBucket, maxSz);
               curBucket = bkt; maxSz = sz;
             } else if (sz > maxSz) {
               maxSz = sz;
             }
           }
-          if (curBucket > 0 && maxSz > loCut) {
-            const norm = Math.min(1, Math.pow((maxSz - loCut) * invSpan, 0.78));
-            const rgb = lut[Math.max(1, Math.min(255, Math.round(norm * 255)))];
-            const y = Math.round(priceToY(curBucket) - rowH / 2);
-            baseCtx.fillStyle = `rgba(${rgb[0]},${rgb[1]},${rgb[2]},${(dim * (0.28 + 0.72 * norm)).toFixed(2)})`;
-            baseCtx.fillRect(x, y, colW, rowH);
-          }
+          if (curBucket > 0) paintBucketCell(x0, x1, curBucket, maxSz);
         }
       }
+
+      hmOffCtx.putImageData(hmImgData, 0, 0);
+      baseCtx.save();
+      baseCtx.imageSmoothingEnabled = false;
+      baseCtx.drawImage(hmOffCanvas, padL, padT, plotW, plotH);
       baseCtx.restore();
 
       // 2. CURRENT ORDER BOOK (COB) RIGHT COLUMN — exact live resting BTC depth aligned 1:1 with heatmap!
       const cobX = padL + plotW;
       baseCtx.fillStyle = "#070a10";
       baseCtx.fillRect(cobX, padT, cobW, plotH);
-      baseCtx.strokeStyle = "#1e2736";
-      baseCtx.beginPath();
-      baseCtx.moveTo(cobX, padT); baseCtx.lineTo(cobX, padT + plotH);
-      baseCtx.moveTo(axisRightX, padT); baseCtx.lineTo(axisRightX, padT + plotH);
-      baseCtx.stroke();
 
       let cobMax = 5;
       for (const [lvl, sz] of m.lob.bids.entries()) if (lvl >= minP && lvl <= maxP && sz > cobMax) cobMax = sz;
@@ -1811,18 +2071,16 @@
 
       baseCtx.save();
       baseCtx.beginPath(); baseCtx.rect(cobX, padT, cobW, plotH); baseCtx.clip();
-      baseCtx.font = "8.5px 'JetBrains Mono', monospace";
+      baseCtx.font = "600 9px 'JetBrains Mono', monospace";
       baseCtx.textAlign = "right";
       const cobRowH = Math.max(2, Math.min(9, Math.round(pxPerTick)));
       const cobLabelYs = [];
       const drawCobSide = (map, isAsk) => {
-        // Sort largest walls first for label collision priority
         const entries = [];
         for (const [lvl, sz] of map.entries()) {
           if (lvl < minP || lvl > maxP || sz < 0.25) continue;
           entries.push([lvl, sz]);
         }
-        // Draw bars first
         for (const [lvl, sz] of entries) {
           const y = Math.round(priceToY(lvl) - cobRowH / 2);
           const bw = Math.max(2, Math.round((sz / cobMax) * (cobW - 4)));
@@ -1832,71 +2090,123 @@
             : (isBig ? "rgba(240,198,32,0.88)" : "rgba(22,199,132,0.48)");
           baseCtx.fillRect(cobX + 1, y, bw, Math.max(2, cobRowH));
         }
-        // Draw crisp non-overlapping BTC labels on the largest resting walls
         entries.sort((a, b) => b[1] - a[1]);
         for (const [lvl, sz] of entries) {
           if (sz < m.lob.emaHi * 0.55) break;
           const yc = Math.round(priceToY(lvl));
-          if (yc < padT + 22 || yc > padT + plotH - 6) continue;
-          if (cobLabelYs.some(ly => Math.abs(ly - yc) < 11)) continue;
+          if (yc < padT + 20 || yc > padT + plotH - 6) continue;
+          if (cobLabelYs.some(ly => Math.abs(ly - yc) < 12)) continue;
           cobLabelYs.push(yc);
-          baseCtx.fillStyle = "rgba(7,10,16,0.78)";
-          baseCtx.fillRect(cobX + 14, yc - 5, cobW - 16, 10);
-          baseCtx.fillStyle = isAsk ? "#ffb38a" : "#fde68a";
-          baseCtx.fillText(sz.toFixed(1), axisRightX - 3, yc + 3);
+          baseCtx.fillStyle = "rgba(7,10,16,0.84)";
+          baseCtx.fillRect(cobX + 14, yc - 5, cobW - 16, 11);
+          baseCtx.fillStyle = isAsk ? "#ffbe98" : "#fef08a";
+          baseCtx.fillText(sz.toFixed(1), axisRightX - 3, yc + 3.5);
         }
       };
       drawCobSide(m.lob.asks, true);
       drawCobSide(m.lob.bids, false);
-      baseCtx.fillStyle = "rgba(7,10,16,0.92)";
-      baseCtx.fillRect(cobX + 1, padT, cobW - 2, 13);
-      baseCtx.fillStyle = "#7a8aa0";
+      baseCtx.fillStyle = "rgba(7,10,16,0.95)";
+      baseCtx.fillRect(cobX + 1, padT, cobW - 2, 14);
+      baseCtx.fillStyle = "#9fb0c7";
       baseCtx.textAlign = "center";
-      baseCtx.fillText("COB", cobX + cobW / 2, padT + 10);
+      baseCtx.fillText("COB", cobX + cobW / 2, padT + 10.5);
       baseCtx.restore();
     }
 
-    // 3. Price Grid & Left / Right Scales
-    baseCtx.strokeStyle = "rgba(30,39,54,0.42)";
+    // 3. Nice-Number Price Grid, Axis Separators & Crisp Scales
+    const pStep = getNicePriceStep(spanP, 7);
+    const firstGridPx = Math.ceil(minP / pStep) * pStep;
+    baseCtx.strokeStyle = "rgba(38,50,68,0.46)";
     baseCtx.lineWidth = 1;
-    baseCtx.font = "9.5px 'JetBrains Mono', monospace";
-    baseCtx.fillStyle = "#5e6c80";
-    for (let i = 0; i <= 7; i++) {
-      const y = padT + (plotH * i) / 7;
-      const px = maxP - ((maxP - minP) * i) / 7;
-      baseCtx.beginPath(); baseCtx.moveTo(padL, y); baseCtx.lineTo(padL + plotW, y); baseCtx.stroke();
-      const lbl = fmtPrice(px);
-      baseCtx.textAlign = "right"; baseCtx.fillText(lbl, padL - 6, y + 3);
-      baseCtx.textAlign = "left"; baseCtx.fillText(lbl, axisRightX + 6, y + 3);
+    baseCtx.font = "500 10.5px 'JetBrains Mono', monospace";
+    for (let px = firstGridPx; px <= maxP; px += pStep) {
+      const y = priceToY(px);
+      if (y < padT + 10 || y > padT + plotH - 10) continue;
+      const yLine = Math.floor(y) + 0.5;
+      baseCtx.strokeStyle = "rgba(38,50,68,0.44)";
+      baseCtx.beginPath(); baseCtx.moveTo(padL, yLine); baseCtx.lineTo(padL + plotW, yLine); baseCtx.stroke();
+      baseCtx.strokeStyle = "#2b374b";
+      baseCtx.beginPath();
+      baseCtx.moveTo(padL - 3, yLine); baseCtx.lineTo(padL, yLine);
+      baseCtx.moveTo(axisRightX, yLine); baseCtx.lineTo(axisRightX + 3, yLine);
+      baseCtx.stroke();
+      const lbl = fmtScalePrice(px, pStep);
+      baseCtx.fillStyle = "#9fb0c7";
+      baseCtx.textAlign = "right"; baseCtx.fillText(lbl, padL - 7, y + 3.5);
+      baseCtx.textAlign = "left"; baseCtx.fillText(lbl, axisRightX + 7, y + 3.5);
     }
 
-    // 4. Volume Profile (traded volume histogram on left edge of COB / right of plot)
+    // Crisp axis frame borders & Auto/Manual indicator badge
+    baseCtx.strokeStyle = "#1e2736";
+    baseCtx.beginPath();
+    baseCtx.moveTo(Math.floor(padL) + 0.5, padT); baseCtx.lineTo(Math.floor(padL) + 0.5, padT + plotH);
+    if (showHeatmap) {
+      const cxLine = Math.floor(padL + plotW) + 0.5;
+      baseCtx.moveTo(cxLine, padT); baseCtx.lineTo(cxLine, padT + plotH);
+    }
+    baseCtx.moveTo(Math.floor(axisRightX) + 0.5, padT); baseCtx.lineTo(Math.floor(axisRightX) + 0.5, padT + plotH);
+    baseCtx.moveTo(padL, Math.floor(padT + plotH) + 0.5); baseCtx.lineTo(axisRightX, Math.floor(padT + plotH) + 0.5);
+    baseCtx.stroke();
+
+    // Crisp Bottom X-Axis UTC Timestamp Ruler
+    if (bars.length > 1) {
+      const tickCount = Math.min(8, Math.max(4, Math.floor(plotW / 110)));
+      baseCtx.font = "500 10px 'JetBrains Mono', monospace";
+      baseCtx.textAlign = "center";
+      for (let k = 0; k < tickCount; k++) {
+        const idx = Math.min(bars.length - 1, Math.max(0, Math.round(((k + 0.5) / tickCount) * (bars.length - 1))));
+        const cx = Math.floor(padL + (idx + 0.5) * stepX) + 0.5;
+        baseCtx.strokeStyle = "rgba(38,50,68,0.22)";
+        baseCtx.beginPath(); baseCtx.moveTo(cx, padT); baseCtx.lineTo(cx, padT + plotH); baseCtx.stroke();
+        baseCtx.strokeStyle = "#334155";
+        baseCtx.beginPath(); baseCtx.moveTo(cx, padT + plotH); baseCtx.lineTo(cx, padT + plotH + 4); baseCtx.stroke();
+        baseCtx.fillStyle = "#8fa1b8";
+        baseCtx.fillText(fmtTimeAxis(bars[idx].utcTsMs, state.activeTimeframe), cx, padT + plotH + 14);
+      }
+    }
+
+    // Small clickable AUTO / MANUAL scale badge bottom-right of axis
+    const bx = axisRightX + 6, by = padT + plotH + 2, bw = 54, bh = 15;
+    autoScaleBadgeBox = { x: bx, y: by, w: bw, h: bh };
+    baseCtx.fillStyle = chartView.yAuto ? "#11161f" : "rgba(245,158,11,0.18)";
+    baseCtx.fillRect(bx, by, bw, bh);
+    baseCtx.strokeStyle = chartView.yAuto ? "#2b374b" : "#f59e0b";
+    baseCtx.strokeRect(bx + 0.5, by + 0.5, bw - 1, bh - 1);
+    baseCtx.font = "700 8.5px 'JetBrains Mono', monospace";
+    baseCtx.textAlign = "center";
+    baseCtx.fillStyle = chartView.yAuto ? "#95a3b8" : "#f59e0b";
+    baseCtx.fillText(chartView.yAuto ? "Y:AUTO" : "Y:MAN", bx + bw / 2, by + 10.5);
+
+    // 4. Volume Profile (traded volume histogram on right edge of plot)
+    baseCtx.save();
+    baseCtx.beginPath(); baseCtx.rect(padL, padT, plotW, plotH); baseCtx.clip();
+
     if (state.orderFlowToggles.volProfile) {
       const bins = 24, hist = new Array(bins).fill(0);
       for (const b of bars) {
-        const idx = Math.max(0, Math.min(bins - 1, Math.floor(((b.close - minP) / (maxP - minP)) * bins)));
+        const idx = Math.max(0, Math.min(bins - 1, Math.floor(((b.close - minP) / spanP) * bins)));
         hist[idx] += b.volume;
       }
       const maxH = Math.max(...hist, 1), binH = plotH / bins;
       for (let i = 0; i < bins; i++) {
-        const bw = (hist[i] / maxH) * 68;
+        const vbw = (hist[i] / maxH) * 64;
         const y = padT + plotH - (i + 1) * binH;
-        baseCtx.fillStyle = "rgba(56, 189, 248, 0.20)";
-        baseCtx.fillRect(padL + plotW - bw, y + 1, bw, Math.max(1, binH - 1.5));
+        baseCtx.fillStyle = "rgba(56, 189, 248, 0.22)";
+        baseCtx.fillRect(Math.round(padL + plotW - vbw), Math.round(y + 1), Math.round(vbw), Math.max(1, Math.floor(binH - 1.5)));
       }
     }
 
-    // 5. Historical Best Bid / Best Ask (BBO) Step Lines (when Heatmap Pro is active)
-    if (showHeatmap && bars.length > 1) {
-      baseCtx.lineWidth = 1;
-      baseCtx.strokeStyle = "rgba(22,199,132,0.55)";
+    // 5. Historical Best Bid / Best Ask (BBO) Trace Lines — strictly toggled via BBO button!
+    if (state.orderFlowToggles.bbo && bars.length > 1) {
+      baseCtx.lineWidth = 1.1;
+      baseCtx.strokeStyle = "rgba(22,199,132,0.72)";
       baseCtx.beginPath();
       bars.forEach((b, i) => {
         const x = padL + (i + 0.5) * stepX, y = priceToY(b.bestBid || b.close);
         if (i === 0) baseCtx.moveTo(x, y); else baseCtx.lineTo(x, y);
       });
       baseCtx.stroke();
-      baseCtx.strokeStyle = "rgba(234,57,67,0.55)";
+      baseCtx.strokeStyle = "rgba(234,57,67,0.72)";
       baseCtx.beginPath();
       bars.forEach((b, i) => {
         const x = padL + (i + 0.5) * stepX, y = priceToY(b.bestAsk || b.close);
@@ -1905,44 +2215,78 @@
       baseCtx.stroke();
     }
 
-    // 6. Candlesticks (crisp ON TOP of the heatmap!)
-    const bodyW = Math.max(2, stepX * 0.62);
+    // 6. High-Resolution Pixel-Aligned Candlesticks with Crisp 1px Borders
+    let candleW = Math.max(3, Math.floor(stepX * 0.64));
+    if (candleW >= 5 && candleW % 2 === 0) candleW -= 1;
+    baseCtx.lineWidth = 1;
     for (let i = 0; i < bars.length; i++) {
       const b = bars[i];
       const cx = padL + (i + 0.5) * stepX;
-      const yo = priceToY(b.open), yc = priceToY(b.close), yh = priceToY(b.high), yl = priceToY(b.low);
+      const wx = Math.floor(cx) + 0.5;
+      const yo = priceToY(b.open), yc = priceToY(b.close), yh = Math.round(priceToY(b.high)), yl = Math.round(priceToY(b.low));
       const isUp = b.close >= b.open;
-      baseCtx.strokeStyle = isUp ? "#16c784" : "#ea3943";
-      baseCtx.fillStyle = isUp ? "#16c784" : "#ea3943";
-      baseCtx.beginPath(); baseCtx.moveTo(cx, yh); baseCtx.lineTo(cx, yl); baseCtx.stroke();
-      baseCtx.fillRect(cx - bodyW / 2, Math.min(yo, yc), bodyW, Math.max(1.5, Math.abs(yc - yo)));
+
+      if (showHeatmap) {
+        baseCtx.strokeStyle = "rgba(4,6,9,0.82)";
+        baseCtx.lineWidth = 2.5;
+        baseCtx.beginPath(); baseCtx.moveTo(wx, yh); baseCtx.lineTo(wx, yl); baseCtx.stroke();
+        baseCtx.lineWidth = 1;
+      }
+      baseCtx.strokeStyle = isUp ? "#22d38a" : "#f43f5e";
+      baseCtx.beginPath(); baseCtx.moveTo(wx, yh); baseCtx.lineTo(wx, yl); baseCtx.stroke();
+
+      const bx = Math.round(cx - candleW / 2);
+      const topY = Math.round(Math.min(yo, yc));
+      const botY = Math.round(Math.max(yo, yc));
+      const bh = Math.max(2, botY - topY);
+
+      if (showHeatmap && candleW >= 5) {
+        baseCtx.fillStyle = "rgba(4,6,9,0.86)";
+        baseCtx.fillRect(bx - 1, topY - 1, candleW + 2, bh + 2);
+      }
+      baseCtx.fillStyle = isUp ? "#14b87a" : "#df303b";
+      baseCtx.fillRect(bx, topY, candleW, bh);
+      if (candleW >= 4) {
+        baseCtx.strokeStyle = isUp ? "#5eead4" : "#fda4af";
+        baseCtx.strokeRect(bx + 0.5, topY + 0.5, Math.max(1, candleW - 1), Math.max(1, bh - 1));
+      }
     }
 
-    // 7. Session VWAP
-    if (state.orderFlowToggles.vwap) {
+    // 7. Session VWAP — strictly toggled via VWAP button, with crisp VWAP tag pill
+    if (state.orderFlowToggles.vwap && bars.length > 0) {
       baseCtx.strokeStyle = "#38bdf8";
       baseCtx.lineWidth = 1.6;
       baseCtx.beginPath();
+      let lastVwapY = padT;
       bars.forEach((b, i) => {
         const x = padL + (i + 0.5) * stepX, y = priceToY(b.vwap);
         if (i === 0) baseCtx.moveTo(x, y); else baseCtx.lineTo(x, y);
+        lastVwapY = y;
       });
       baseCtx.stroke();
       baseCtx.lineWidth = 1;
+      if (lastVwapY >= padT + 8 && lastVwapY <= padT + plotH - 18) {
+        drawPillLabel(baseCtx, `VWAP ${fmtPrice(bars[bars.length - 1].vwap)}`, Math.max(padL + 6, padL + plotW - 110), Math.round(lastVwapY - 17), "#38bdf8", "rgba(56,189,248,0.65)");
+      }
     }
+    baseCtx.restore();
   }
 
-  // Layer 1: Order Blocks, BOS/CHoCH/SWEEP, Footprint, Bookmap Volume Bubbles, CVD
+  // Layer 1: Order Blocks, BOS/CHoCH/SWEEP, Footprint, Bookmap Split Volume Dots, CVD
   function drawOrderFlowLayer(m) {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const dpr = Math.min(window.devicePixelRatio || 1, 3);
     const W = ofCanvas.width / dpr, H = ofCanvas.height / dpr;
     ofCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ofCtx.clearRect(0, 0, W, H);
+    renderedBubbleClusters = [];
 
-    const { padL, padT, plotW, plotH, bars, startIdx } = chartTransform;
+    const { padL, padT, plotW, plotH, bars, startIdx, timeAxisH } = chartTransform;
     if (!bars || !bars.length) return;
     const stepX = plotW / bars.length;
     const t = state.orderFlowToggles;
+
+    ofCtx.save();
+    ofCtx.beginPath(); ofCtx.rect(padL, padT, plotW, plotH); ofCtx.clip();
 
     // Order Blocks
     if (t.orderBlocks) {
@@ -1950,121 +2294,192 @@
         const b = bars[i], next = bars[i + 1];
         const bc = Math.abs(b.close - b.open) || 1, bn = Math.abs(next.close - next.open);
         if (b.close < b.open && next.close > next.open && bn > 1.75 * bc) {
-          const x = padL + i * stepX, y1 = priceToY(b.high), y2 = priceToY(b.low);
-          ofCtx.fillStyle = "rgba(22,199,132,0.14)";
-          ofCtx.fillRect(x, y1, Math.min(plotW - (x - padL), 160), Math.max(4, y2 - y1));
-          ofCtx.strokeStyle = "rgba(22,199,132,0.5)";
-          ofCtx.strokeRect(x, y1, Math.min(plotW - (x - padL), 160), Math.max(4, y2 - y1));
+          const x = Math.round(padL + i * stepX), y1 = Math.round(priceToY(b.high)), y2 = Math.round(priceToY(b.low));
+          const rw = Math.min(Math.round(plotW - (x - padL)), 160), rh = Math.max(4, y2 - y1);
+          ofCtx.fillStyle = "rgba(22,199,132,0.13)";
+          ofCtx.fillRect(x, y1, rw, rh);
+          ofCtx.strokeStyle = "rgba(22,199,132,0.52)";
+          ofCtx.strokeRect(x + 0.5, y1 + 0.5, rw - 1, rh - 1);
         } else if (b.close > b.open && next.close < next.open && bn > 1.75 * bc) {
-          const x = padL + i * stepX, y1 = priceToY(b.high), y2 = priceToY(b.low);
-          ofCtx.fillStyle = "rgba(234,57,67,0.14)";
-          ofCtx.fillRect(x, y1, Math.min(plotW - (x - padL), 160), Math.max(4, y2 - y1));
-          ofCtx.strokeStyle = "rgba(234,57,67,0.5)";
-          ofCtx.strokeRect(x, y1, Math.min(plotW - (x - padL), 160), Math.max(4, y2 - y1));
+          const x = Math.round(padL + i * stepX), y1 = Math.round(priceToY(b.high)), y2 = Math.round(priceToY(b.low));
+          const rw = Math.min(Math.round(plotW - (x - padL)), 160), rh = Math.max(4, y2 - y1);
+          ofCtx.fillStyle = "rgba(234,57,67,0.13)";
+          ofCtx.fillRect(x, y1, rw, rh);
+          ofCtx.strokeStyle = "rgba(234,57,67,0.52)";
+          ofCtx.strokeRect(x + 0.5, y1 + 0.5, rw - 1, rh - 1);
         }
       }
     }
 
-    // BOS / CHoCH / SWEEP & Resting Liquidity Pools
+    // BOS / CHoCH / SWEEP & Resting Liquidity Pools with crisp pill labels
     if (t.bosChoch || t.liquidity) {
-      let maxHi = -Infinity, maxI = 0, minLo = Infinity, minI = 0;
-      bars.forEach((b, i) => {
-        if (b.high > maxHi) { maxHi = b.high; maxI = i; }
-        if (b.low < minLo) { minLo = b.low; minI = i; }
+      let maxHi = -Infinity, minLo = Infinity;
+      bars.forEach(b => {
+        if (b.high > maxHi) maxHi = b.high;
+        if (b.low < minLo) minLo = b.low;
       });
-      ofCtx.font = "9px 'JetBrains Mono', monospace";
       if (t.liquidity) {
-        const yHi = priceToY(maxHi), yLo = priceToY(minLo);
+        const yHi = Math.floor(priceToY(maxHi)) + 0.5, yLo = Math.floor(priceToY(minLo)) + 0.5;
         ofCtx.setLineDash([4, 4]);
-        ofCtx.strokeStyle = "rgba(245,158,11,0.68)";
-        ofCtx.beginPath(); ofCtx.moveTo(padL, yHi); ofCtx.lineTo(padL + plotW, yHi); ofCtx.stroke();
-        ofCtx.beginPath(); ofCtx.moveTo(padL, yLo); ofCtx.lineTo(padL + plotW, yLo); ofCtx.stroke();
+        ofCtx.strokeStyle = "rgba(245,158,11,0.72)";
+        if (yHi >= padT && yHi <= padT + plotH) {
+          ofCtx.beginPath(); ofCtx.moveTo(padL, yHi); ofCtx.lineTo(padL + plotW, yHi); ofCtx.stroke();
+        }
+        if (yLo >= padT && yLo <= padT + plotH) {
+          ofCtx.beginPath(); ofCtx.moveTo(padL, yLo); ofCtx.lineTo(padL + plotW, yLo); ofCtx.stroke();
+        }
         ofCtx.setLineDash([]);
-        ofCtx.fillStyle = "#f59e0b";
-        ofCtx.fillText(`BSL ${fmtPrice(maxHi)} · SWEEP`, padL + 8, yHi - 4);
-        ofCtx.fillText(`SSL ${fmtPrice(minLo)} · SWEEP`, padL + 8, yLo + 11);
+        if (yHi >= padT + 16 && yHi <= padT + plotH) {
+          drawPillLabel(ofCtx, `BSL ${fmtPrice(maxHi)} · SWEEP`, padL + 8, Math.round(yHi - 17), "#f59e0b", "rgba(245,158,11,0.55)");
+        }
+        if (yLo >= padT && yLo <= padT + plotH - 18) {
+          drawPillLabel(ofCtx, `SSL ${fmtPrice(minLo)} · SWEEP`, padL + 8, Math.round(yLo + 3), "#f59e0b", "rgba(245,158,11,0.55)");
+        }
       }
       if (t.bosChoch && bars.length > 14) {
         const refBar = bars[bars.length - 12];
         const last = bars[bars.length - 1];
         const tag = last.close > refBar.high ? "BOS BULL" : (last.close < refBar.low ? "CHoCH BEAR" : "BOS EQ");
-        const yRef = priceToY(last.close > refBar.high ? refBar.high : refBar.low);
+        const yRef = Math.floor(priceToY(last.close > refBar.high ? refBar.high : refBar.low)) + 0.5;
         const x1 = padL + (bars.length - 12) * stepX;
         const x2 = padL + (bars.length - 1) * stepX;
-        ofCtx.setLineDash([2, 2]);
-        ofCtx.strokeStyle = tag.includes("BULL") ? "#16c784" : (tag.includes("BEAR") ? "#ea3943" : "#95a3b8");
-        ofCtx.beginPath(); ofCtx.moveTo(x1, yRef); ofCtx.lineTo(x2, yRef); ofCtx.stroke();
-        ofCtx.setLineDash([]);
-        ofCtx.fillStyle = ofCtx.strokeStyle;
-        ofCtx.fillText(tag, (x1 + x2) / 2 - 22, yRef - 5);
+        const col = tag.includes("BULL") ? "#16c784" : (tag.includes("BEAR") ? "#ea3943" : "#95a3b8");
+        if (yRef >= padT && yRef <= padT + plotH) {
+          ofCtx.setLineDash([2, 2]);
+          ofCtx.strokeStyle = col;
+          ofCtx.beginPath(); ofCtx.moveTo(x1, yRef); ofCtx.lineTo(x2, yRef); ofCtx.stroke();
+          ofCtx.setLineDash([]);
+          drawPillLabel(ofCtx, tag, Math.round((x1 + x2) / 2 - 28), Math.max(padT + 4, Math.round(yRef - 17)), col, col);
+        }
       }
     }
 
     if (t.footprint) {
-      ofCtx.font = "8.5px 'JetBrains Mono', monospace";
+      ofCtx.font = "600 8.5px 'JetBrains Mono', monospace";
       const start = Math.max(0, bars.length - 14);
       for (let i = start; i < bars.length; i++) {
-        const b = bars[i], cx = padL + (i + 0.5) * stepX, yMid = priceToY((b.open + b.close) / 2);
-        ofCtx.fillStyle = "rgba(8,11,16,0.85)";
-        ofCtx.fillRect(cx - 19, yMid - 8, 38, 16);
+        const b = bars[i], cx = padL + (i + 0.5) * stepX, yMid = Math.round(priceToY((b.open + b.close) / 2));
+        if (yMid < padT + 10 || yMid > padT + plotH - 10) continue;
+        ofCtx.fillStyle = "rgba(8,11,16,0.9)";
+        ofCtx.fillRect(Math.round(cx - 20), yMid - 8, 40, 16);
+        ofCtx.strokeStyle = "#1e2736";
+        ofCtx.strokeRect(Math.round(cx - 20) + 0.5, yMid - 7.5, 39, 15);
         ofCtx.fillStyle = "#16c784"; ofCtx.fillText(`${b.buyVol.toFixed(0)}`, cx - 17, yMid + 3);
         ofCtx.fillStyle = "#ea3943"; ofCtx.fillText(`${b.sellVol.toFixed(0)}`, cx + 2, yMid + 3);
       }
     }
 
-    // Real Matched Bookmap Volume Dots (clustered per candle & $50 price bucket; gold halo when absorbed at resting wall)
+    // Bookmap Screen-Space Clustered Buy/Sell Split Volume Dots (never jumbled across 1m..1d timeframes!)
     if (t.bubbles) {
-      const clusters = new Map();
+      const xCellPx = Math.max(stepX, 16);
+      const yCellPx = 20;
+      const cellMap = new Map();
       for (const bub of m.bubbles) {
         const rel = bub.barIdx - startIdx;
         if (rel < 0 || rel >= bars.length) continue;
-        const pb = Math.round(bub.price / 50) * 50;
-        const key = `${rel}|${pb}|${bub.side}`;
-        const prev = clusters.get(key);
-        if (prev) {
-          prev.size += bub.size;
-          prev.absorbed = prev.absorbed || bub.absorbed;
-        } else {
-          clusters.set(key, { rel, price: pb, side: bub.side, size: bub.size, absorbed: !!bub.absorbed });
+        const rawX = padL + (rel + 0.5) * stepX;
+        const rawY = priceToY(bub.price);
+        if (rawY < padT || rawY > padT + plotH) continue;
+        const xc = Math.floor((rawX - padL) / xCellPx);
+        const yc = Math.floor((rawY - padT) / yCellPx);
+        const key = `${xc}|${yc}`;
+        const sz = Math.max(0.1, bub.size);
+        let cell = cellMap.get(key);
+        if (!cell) {
+          cell = { buyVol: 0, sellVol: 0, totalVol: 0, sumX: 0, sumY: 0, sumPrice: 0, absorbed: false };
+          cellMap.set(key, cell);
         }
+        if (bub.side === "BUY") cell.buyVol += sz; else cell.sellVol += sz;
+        cell.totalVol += sz;
+        cell.sumX += rawX * sz;
+        cell.sumY += rawY * sz;
+        cell.sumPrice += bub.price * sz;
+        cell.absorbed = cell.absorbed || !!bub.absorbed;
       }
-      for (const c of clusters.values()) {
-        const x = padL + (c.rel + 0.5) * stepX, y = priceToY(c.price);
-        if (y < padT || y > padT + plotH) continue;
-        const r = Math.max(2.6, Math.min(11.5, 2.0 + Math.sqrt(Math.max(0.2, c.size)) * 1.9));
-        ofCtx.beginPath(); ofCtx.arc(x, y, r, 0, Math.PI * 2);
-        ofCtx.fillStyle = c.side === "BUY" ? "rgba(22,199,132,0.30)" : "rgba(234,57,67,0.30)";
-        ofCtx.strokeStyle = c.absorbed ? "#f59e0b" : (c.side === "BUY" ? "#16c784" : "#ea3943");
-        ofCtx.lineWidth = c.absorbed ? 1.6 : 1.0;
-        ofCtx.fill(); ofCtx.stroke();
-      }
-      ofCtx.lineWidth = 1;
-    }
 
+      const list = Array.from(cellMap.values());
+      if (list.length > 0) {
+        const vols = list.map(c => c.totalVol).sort((a, b) => a - b);
+        const p85Vol = Math.max(4, vols[Math.min(vols.length - 1, Math.floor(vols.length * 0.85))]);
+        const minShowVol = p85Vol * 0.22;
+        list.sort((a, b) => a.totalVol - b.totalVol);
+
+        ofCtx.font = "700 8.5px 'JetBrains Mono', monospace";
+        ofCtx.textAlign = "center";
+        for (const c of list) {
+          if (!c.absorbed && c.totalVol < minShowVol) continue;
+          const x = c.sumX / c.totalVol;
+          const y = c.sumY / c.totalVol;
+          const avgPrice = c.sumPrice / c.totalVol;
+          if (y < padT + 4 || y > padT + plotH - 4) continue;
+          const r = Math.max(4, Math.min(13.5, 3.5 + Math.sqrt(c.totalVol / Math.max(p85Vol, 1)) * 6.2));
+          const buyFrac = c.buyVol / Math.max(c.totalVol, 1e-6);
+          const startAng = -Math.PI / 2;
+          const splitAng = startAng + buyFrac * Math.PI * 2;
+
+          ofCtx.beginPath(); ofCtx.arc(x, y, r, 0, Math.PI * 2);
+          ofCtx.fillStyle = "rgba(6,9,14,0.58)"; ofCtx.fill();
+
+          if (buyFrac > 0.01) {
+            ofCtx.beginPath(); ofCtx.moveTo(x, y);
+            ofCtx.arc(x, y, r, startAng, splitAng);
+            ofCtx.closePath();
+            ofCtx.fillStyle = "rgba(20,184,122,0.58)";
+            ofCtx.fill();
+          }
+          if (buyFrac < 0.99) {
+            ofCtx.beginPath(); ofCtx.moveTo(x, y);
+            ofCtx.arc(x, y, r, splitAng, startAng + Math.PI * 2);
+            ofCtx.closePath();
+            ofCtx.fillStyle = "rgba(223,48,59,0.58)";
+            ofCtx.fill();
+          }
+          ofCtx.beginPath(); ofCtx.arc(x, y, r, 0, Math.PI * 2);
+          ofCtx.strokeStyle = c.absorbed ? "#f59e0b" : (buyFrac >= 0.5 ? "#34d399" : "#fb7185");
+          ofCtx.lineWidth = c.absorbed ? 2.0 : 1.1;
+          ofCtx.stroke();
+
+          if (r >= 9.5) {
+            ofCtx.fillStyle = "#f8fafc";
+            ofCtx.fillText(c.totalVol >= 100 ? String(Math.round(c.totalVol)) : c.totalVol.toFixed(0), x, y + 3);
+          }
+
+          renderedBubbleClusters.push({
+            x, y, r, buyVol: c.buyVol, sellVol: c.sellVol,
+            totalVol: c.totalVol, price: avgPrice, absorbed: c.absorbed
+          });
+        }
+        ofCtx.lineWidth = 1;
+      }
+    }
+    ofCtx.restore();
+
+    // CVD Subpane cleanly anchored below the UTC bottom time ruler
     if (t.cvd) {
-      const subTop = padT + plotH + 8, subH = 60;
-      ofCtx.fillStyle = "rgba(11,14,20,0.92)";
+      const subTop = padT + plotH + (timeAxisH || 20) + 4, subH = 58;
+      ofCtx.fillStyle = "rgba(11,14,20,0.94)";
       ofCtx.fillRect(padL, subTop, plotW, subH);
       ofCtx.strokeStyle = "#1e2736";
-      ofCtx.strokeRect(padL, subTop, plotW, subH);
+      ofCtx.strokeRect(Math.floor(padL) + 0.5, Math.floor(subTop) + 0.5, Math.floor(plotW) - 1, subH - 1);
       const cvds = bars.map(b => b.cvd);
       const cMin = Math.min(...cvds), cMax = Math.max(...cvds);
-      ofCtx.strokeStyle = "#f59e0b"; ofCtx.lineWidth = 1.4;
+      ofCtx.strokeStyle = "#f59e0b"; ofCtx.lineWidth = 1.5;
       ofCtx.beginPath();
       bars.forEach((b, i) => {
         const x = padL + (i + 0.5) * stepX;
-        const y = subTop + subH - ((b.cvd - cMin) / Math.max(cMax - cMin, 1e-6)) * (subH - 10) - 5;
+        const y = subTop + subH - ((b.cvd - cMin) / Math.max(cMax - cMin, 1e-6)) * (subH - 12) - 6;
         if (i === 0) ofCtx.moveTo(x, y); else ofCtx.lineTo(x, y);
       });
       ofCtx.stroke(); ofCtx.lineWidth = 1;
-      ofCtx.fillStyle = "#95a3b8"; ofCtx.font = "9px 'JetBrains Mono', monospace";
-      ofCtx.fillText(`CVD ${m.cumCvd.toFixed(1)}`, padL + 6, subTop + 12);
+      ofCtx.fillStyle = "#cbd5e1"; ofCtx.font = "600 9.5px 'JetBrains Mono', monospace";
+      ofCtx.textAlign = "left";
+      ofCtx.fillText(`CVD ${m.cumCvd.toFixed(1)}`, padL + 8, subTop + 13);
     }
   }
 
-  // Layer 2: 60fps Overlay (Live Price, TradingView/ATAS Position Pills with [x] Close, Draggable TP/SL, Bookmap Crosshair Depth Inspector)
+  // Layer 2: 60fps Overlay (Mark Price, Positions with [x], Draggable SL/TP, AI Setup Preview, Bookmap Crosshair & Bubble Inspector)
   function drawOverlayLayer(m) {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const dpr = Math.min(window.devicePixelRatio || 1, 3);
     const W = overlayCanvas.width / dpr, H = overlayCanvas.height / dpr;
     overlayCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
     overlayCtx.clearRect(0, 0, W, H);
@@ -2072,21 +2487,43 @@
 
     const { padL, padT, plotW, plotH, bars } = chartTransform;
     const axisRightX = chartTransform.axisRightX || (padL + plotW);
-    overlayCtx.font = "10px 'JetBrains Mono', monospace";
+    overlayCtx.font = "600 10px 'JetBrains Mono', monospace";
+
+    // Optional AI Analyzer Plotted Setup Preview Lines
+    if (state.plotAiSetup && lastAiAnalysis && lastAiAnalysis.output && lastAiAnalysis.symbol === m.contract.symbol) {
+      const out = lastAiAnalysis.output;
+      const drawAiLine = (px, col, prefix) => {
+        const y = priceToY(px);
+        if (y < padT || y > padT + plotH) return;
+        const yl = Math.floor(y) + 0.5;
+        overlayCtx.save();
+        overlayCtx.setLineDash([6, 4]);
+        overlayCtx.strokeStyle = col;
+        overlayCtx.lineWidth = 1.3;
+        overlayCtx.beginPath(); overlayCtx.moveTo(padL, yl); overlayCtx.lineTo(padL + plotW, yl); overlayCtx.stroke();
+        overlayCtx.restore();
+        drawPillLabel(overlayCtx, `${prefix} ${fmtPrice(px)}`, padL + plotW - 148, Math.max(padT + 2, Math.round(y - 17)), col, col);
+      };
+      drawAiLine(out.suggestedEntry, "#38bdf8", `AI ${out.stance}`);
+      if (out.suggestedTakeProfit !== out.suggestedEntry) drawAiLine(out.suggestedTakeProfit, "#16c784", "AI TP");
+      if (out.suggestedStopLoss !== out.suggestedEntry) drawAiLine(out.suggestedStopLoss, "#ea3943", "AI SL");
+    }
 
     // Mark Price Line & Amber Price Tag (right of COB column)
     const yMark = priceToY(m.markPrice);
     if (yMark >= padT && yMark <= padT + plotH) {
+      const ym = Math.floor(yMark) + 0.5;
       overlayCtx.setLineDash([3, 3]);
-      overlayCtx.strokeStyle = "rgba(245,158,11,0.55)";
-      overlayCtx.beginPath(); overlayCtx.moveTo(padL, yMark); overlayCtx.lineTo(axisRightX, yMark); overlayCtx.stroke();
+      overlayCtx.strokeStyle = "rgba(245,158,11,0.58)";
+      overlayCtx.beginPath(); overlayCtx.moveTo(padL, ym); overlayCtx.lineTo(axisRightX, ym); overlayCtx.stroke();
       overlayCtx.setLineDash([]);
       overlayCtx.fillStyle = "#f59e0b";
-      overlayCtx.fillRect(axisRightX + 2, yMark - 9, 68, 18);
+      overlayCtx.fillRect(axisRightX + 2, Math.round(yMark - 9), 72, 18);
       overlayCtx.fillStyle = "#05070a";
-      overlayCtx.font = "bold 9.5px 'JetBrains Mono', monospace";
-      overlayCtx.fillText(fmtPrice(m.markPrice), axisRightX + 5, yMark + 3);
-      overlayCtx.font = "10px 'JetBrains Mono', monospace";
+      overlayCtx.font = "700 10px 'JetBrains Mono', monospace";
+      overlayCtx.textAlign = "left";
+      overlayCtx.fillText(fmtPrice(m.markPrice), axisRightX + 6, Math.round(yMark + 3.5));
+      overlayCtx.font = "600 10px 'JetBrains Mono', monospace";
     }
 
     // Open Positions: In-chart TradingView/ATAS Entry Banner with [x] + Draggable TP & SL Banners
@@ -2098,12 +2535,12 @@
       if (yEnt >= padT && yEnt <= padT + plotH) {
         const col = pos.side === "LONG" ? "#16c784" : "#ea3943";
         overlayCtx.strokeStyle = col; overlayCtx.lineWidth = 1.4;
-        overlayCtx.beginPath(); overlayCtx.moveTo(padL, yEnt); overlayCtx.lineTo(padL + plotW, yEnt); overlayCtx.stroke();
+        overlayCtx.beginPath(); overlayCtx.moveTo(padL, Math.floor(yEnt) + 0.5); overlayCtx.lineTo(padL + plotW, Math.floor(yEnt) + 0.5); overlayCtx.stroke();
         const txt = `${pos.side} ${pos.qty} @ ${fmtPrice(pos.entryPrice)} | ${fmtSignedUsd(pos.unrealizedPnl)}`;
-        const bx = padL + 10, by = yEnt - 10, bw = Math.max(210, txt.length * 6.5 + 16), bh = 19;
+        const bx = padL + 10, by = Math.round(yEnt - 10), bw = Math.max(214, Math.ceil(overlayCtx.measureText(txt).width) + 20), bh = 19;
         overlayCtx.fillStyle = "#0b0e14";
         overlayCtx.fillRect(bx, by, bw + 22, bh);
-        overlayCtx.strokeStyle = col; overlayCtx.strokeRect(bx, by, bw + 22, bh);
+        overlayCtx.strokeStyle = col; overlayCtx.strokeRect(bx + 0.5, by + 0.5, bw + 21, bh - 1);
         overlayCtx.fillStyle = col;
         overlayCtx.fillRect(bx, by, 4, bh);
         overlayCtx.fillStyle = "#e8eef5";
@@ -2121,14 +2558,14 @@
         if (yTp >= padT && yTp <= padT + plotH) {
           const tpPnl = (pos.takeProfit - pos.entryPrice) * dir * pos.qty * m.contract.pointValue;
           overlayCtx.setLineDash([4, 3]); overlayCtx.strokeStyle = "#16c784"; overlayCtx.lineWidth = 1.5;
-          overlayCtx.beginPath(); overlayCtx.moveTo(padL, yTp); overlayCtx.lineTo(padL + plotW, yTp); overlayCtx.stroke();
+          overlayCtx.beginPath(); overlayCtx.moveTo(padL, Math.floor(yTp) + 0.5); overlayCtx.lineTo(padL + plotW, Math.floor(yTp) + 0.5); overlayCtx.stroke();
           overlayCtx.setLineDash([]);
           const lbl = `TP ${fmtPrice(pos.takeProfit)} (${fmtSignedUsd(tpPnl)})`;
-          const bw = lbl.length * 6.4 + 14;
+          const bw = Math.ceil(overlayCtx.measureText(lbl).width) + 14;
           overlayCtx.fillStyle = "#16c784";
-          overlayCtx.fillRect(padL + plotW - bw - 12, yTp - 9, bw, 18);
+          overlayCtx.fillRect(padL + plotW - bw - 12, Math.round(yTp - 9), bw, 18);
           overlayCtx.fillStyle = "#05070a";
-          overlayCtx.fillText(lbl, padL + plotW - bw - 5, yTp + 3);
+          overlayCtx.fillText(lbl, padL + plotW - bw - 5, Math.round(yTp + 3.5));
         }
       }
 
@@ -2137,68 +2574,117 @@
         if (ySl >= padT && ySl <= padT + plotH) {
           const slPnl = (pos.stopLoss - pos.entryPrice) * dir * pos.qty * m.contract.pointValue;
           overlayCtx.setLineDash([4, 3]); overlayCtx.strokeStyle = "#ea3943"; overlayCtx.lineWidth = 1.5;
-          overlayCtx.beginPath(); overlayCtx.moveTo(padL, ySl); overlayCtx.lineTo(padL + plotW, ySl); overlayCtx.stroke();
+          overlayCtx.beginPath(); overlayCtx.moveTo(padL, Math.floor(ySl) + 0.5); overlayCtx.lineTo(padL + plotW, Math.floor(ySl) + 0.5); overlayCtx.stroke();
           overlayCtx.setLineDash([]);
           const lbl = `SL ${fmtPrice(pos.stopLoss)} (${fmtSignedUsd(slPnl)})`;
-          const bw = lbl.length * 6.4 + 14;
+          const bw = Math.ceil(overlayCtx.measureText(lbl).width) + 14;
           overlayCtx.fillStyle = "#ea3943";
-          overlayCtx.fillRect(padL + plotW - bw - 12, ySl - 9, bw, 18);
+          overlayCtx.fillRect(padL + plotW - bw - 12, Math.round(ySl - 9), bw, 18);
           overlayCtx.fillStyle = "#05070a";
-          overlayCtx.fillText(lbl, padL + plotW - bw - 5, ySl + 3);
+          overlayCtx.fillText(lbl, padL + plotW - bw - 5, Math.round(ySl + 3.5));
         }
       }
     }
 
-    // Crosshair + Bookmap Data Tip Inspector (shows exact historical resting BTC at hovered candle & price!)
+    // Crosshair + Bookmap Depth & Volume Dot Breakdown Inspector
     const lobHudEl = document.getElementById("hud-lob");
     if (mouseStagePos.inside && mouseStagePos.x >= padL && mouseStagePos.x <= padL + plotW && mouseStagePos.y >= padT && mouseStagePos.y <= padT + plotH) {
-      overlayCtx.strokeStyle = "rgba(149,163,184,0.38)";
+      const mx = Math.floor(mouseStagePos.x) + 0.5, my = Math.floor(mouseStagePos.y) + 0.5;
+      overlayCtx.strokeStyle = "rgba(149,163,184,0.42)";
       overlayCtx.setLineDash([2, 3]);
-      overlayCtx.beginPath(); overlayCtx.moveTo(mouseStagePos.x, padT); overlayCtx.lineTo(mouseStagePos.x, padT + plotH); overlayCtx.stroke();
-      overlayCtx.beginPath(); overlayCtx.moveTo(padL, mouseStagePos.y); overlayCtx.lineTo(axisRightX, mouseStagePos.y); overlayCtx.stroke();
+      overlayCtx.beginPath(); overlayCtx.moveTo(mx, padT); overlayCtx.lineTo(mx, padT + plotH); overlayCtx.stroke();
+      overlayCtx.beginPath(); overlayCtx.moveTo(padL, my); overlayCtx.lineTo(axisRightX, my); overlayCtx.stroke();
       overlayCtx.setLineDash([]);
 
       const hoverPx = snapPrice(m.contract, yToPrice(mouseStagePos.y));
       overlayCtx.fillStyle = "#38bdf8";
-      overlayCtx.fillRect(axisRightX + 2, mouseStagePos.y - 9, 68, 18);
+      overlayCtx.fillRect(axisRightX + 2, Math.round(mouseStagePos.y - 9), 72, 18);
       overlayCtx.fillStyle = "#05070a";
-      overlayCtx.fillText(fmtPrice(hoverPx), axisRightX + 5, mouseStagePos.y + 3);
+      overlayCtx.fillText(fmtPrice(hoverPx), axisRightX + 6, Math.round(mouseStagePos.y + 3.5));
 
-      // Exact historical LOB depth lookup at hovered (bar, $25 bucket)
       if (bars && bars.length) {
         const bIdx = Math.max(0, Math.min(bars.length - 1, Math.floor(((mouseStagePos.x - padL) / Math.max(plotW, 1)) * bars.length)));
         const bar = bars[bIdx];
         const bucket = bucketPrice(hoverPx);
         const depthBtc = lookupBarLobDepth(bar, hoverPx);
-        const tipText = `${fmtHHMM(bar.utcTsMs)} · $${bucket.toLocaleString("en-US")} · ${depthBtc > 0 ? depthBtc.toFixed(2) + " BTC resting" : "Thin (<0.2 BTC)"}`;
-        if (lobHudEl) lobHudEl.textContent = `LOB ${tipText}`;
 
-        const tw = tipText.length * 6.2 + 14;
-        const tx = Math.min(padL + plotW - tw - 6, mouseStagePos.x + 12);
-        const ty = Math.max(padT + 6, mouseStagePos.y - 26);
-        overlayCtx.fillStyle = "rgba(8,11,16,0.92)";
+        let hoveredDot = null, bestDist = Infinity;
+        for (const d of renderedBubbleClusters) {
+          const dist = Math.hypot(mouseStagePos.x - d.x, mouseStagePos.y - d.y);
+          if (dist <= d.r + 5 && dist < bestDist) { bestDist = dist; hoveredDot = d; }
+        }
+
+        let tipText = `${fmtTimeAxis(bar.utcTsMs, state.activeTimeframe)} · $${bucket.toLocaleString("en-US")} · ${depthBtc > 0 ? depthBtc.toFixed(2) + " BTC resting" : "Thin (<0.2 BTC)"}`;
+        if (hoveredDot) {
+          tipText += ` · Dot +${hoveredDot.buyVol.toFixed(1)}B/-${hoveredDot.sellVol.toFixed(1)}S${hoveredDot.absorbed ? " ABSORBED" : ""}`;
+        }
+        const nextHud = `LOB ${tipText}`;
+        if (lobHudEl && nextHud !== lastHudLobText) { lobHudEl.textContent = nextHud; lastHudLobText = nextHud; }
+
+        const tw = Math.ceil(overlayCtx.measureText(tipText).width) + 16;
+        const tx = Math.max(padL + 6, Math.min(padL + plotW - tw - 6, Math.round(mouseStagePos.x + 12)));
+        const ty = Math.max(padT + 6, Math.round(mouseStagePos.y - 26));
+        overlayCtx.fillStyle = "rgba(8,11,16,0.94)";
         overlayCtx.fillRect(tx, ty, tw, 18);
-        overlayCtx.strokeStyle = depthBtc >= m.lob.emaHi * 0.65 ? "#f59e0b" : "#2b374b";
-        overlayCtx.strokeRect(tx, ty, tw, 18);
-        overlayCtx.fillStyle = depthBtc >= m.lob.emaHi * 0.65 ? "#f59e0b" : "#e8eef5";
-        overlayCtx.fillText(tipText, tx + 7, ty + 12);
+        overlayCtx.strokeStyle = (hoveredDot && hoveredDot.absorbed) || depthBtc >= m.lob.emaHi * 0.65 ? "#f59e0b" : "#2b374b";
+        overlayCtx.strokeRect(tx + 0.5, ty + 0.5, tw - 1, 17);
+        overlayCtx.fillStyle = (hoveredDot && hoveredDot.absorbed) || depthBtc >= m.lob.emaHi * 0.65 ? "#f59e0b" : "#e8eef5";
+        overlayCtx.fillText(tipText, tx + 8, ty + 12.5);
       }
     } else if (lobHudEl) {
-      lobHudEl.textContent = `LOB Cutoff ${m.lob.emaLo.toFixed(1)}–${m.lob.emaHi.toFixed(1)} BTC`;
+      const nextHud = `LOB Cutoff ${m.lob.emaLo.toFixed(1)}–${m.lob.emaHi.toFixed(1)} BTC` + (chartView.yAuto ? "" : " · Y:MANUAL");
+      if (nextHud !== lastHudLobText) { lobHudEl.textContent = nextHud; lastHudLobText = nextHud; }
     }
   }
 
-  // Chart interactions: wheel zoom, drag pan, draggable SL/TP lines, clickable [x] close pill
+  // Chart interactions: X-axis & Y-axis wheel zoom, price-scale vertical drag, 2D pan, dblclick auto-reset, clickable [x] close & SL/TP drag
+  function isOverPriceScale(mx) {
+    return mx <= chartTransform.padL || mx >= (chartTransform.axisRightX || (chartTransform.padL + chartTransform.plotW));
+  }
+
   overlayCanvas.addEventListener("wheel", e => {
     e.preventDefault();
-    const delta = e.deltaY > 0 ? 8 : -8;
-    chartView.visibleBars = Math.max(20, Math.min(180, chartView.visibleBars + delta));
+    const r = overlayCanvas.getBoundingClientRect();
+    const mx = e.clientX - r.left;
+    const m = market[state.activeSymbol];
+    if (isOverPriceScale(mx) || e.shiftKey) {
+      chartView.yAuto = false;
+      const curSpan = chartView.yManualSpan || (chartTransform.maxP - chartTransform.minP);
+      if (chartView.yCenterPrice === null) chartView.yCenterPrice = (chartTransform.minP + chartTransform.maxP) / 2;
+      const factor = e.deltaY > 0 ? 1.12 : 0.89;
+      const maxSpan = m ? Math.max(m.markPrice * 0.65, 25000) : 50000;
+      chartView.yManualSpan = Math.max(BOOK_TICK * 8, Math.min(maxSpan, curSpan * factor));
+    } else {
+      const nextVis = Math.round(chartView.visibleBars * (e.deltaY > 0 ? 1.12 : 0.89));
+      const clamped = Math.max(18, Math.min(180, nextVis === chartView.visibleBars ? (e.deltaY > 0 ? nextVis + 2 : nextVis - 2) : nextVis));
+      chartView.visibleBars = clamped;
+    }
     needsBaseRedraw = true;
+    needsOfRedraw = true;
+    needsOverlayRedraw = true;
   }, { passive: false });
+
+  overlayCanvas.addEventListener("dblclick", e => {
+    const r = overlayCanvas.getBoundingClientRect();
+    const mx = e.clientX - r.left;
+    if (isOverPriceScale(mx)) {
+      chartView.yAuto = true;
+      needsBaseRedraw = true;
+      needsOfRedraw = true;
+      needsOverlayRedraw = true;
+    }
+  });
 
   overlayCanvas.addEventListener("mousedown", e => {
     const r = overlayCanvas.getBoundingClientRect();
     const mx = e.clientX - r.left, my = e.clientY - r.top;
+
+    // 0. Clickable Y:AUTO / Y:MAN scale badge
+    if (autoScaleBadgeBox && mx >= autoScaleBadgeBox.x && mx <= autoScaleBadgeBox.x + autoScaleBadgeBox.w && my >= autoScaleBadgeBox.y && my <= autoScaleBadgeBox.y + autoScaleBadgeBox.h) {
+      chartView.yAuto = true;
+      needsBaseRedraw = true; needsOfRedraw = true; needsOverlayRedraw = true;
+      return;
+    }
 
     // 1. Check clickable [x] close pill on open position
     for (const hit of closeBtnHitBoxes) {
@@ -2213,42 +2699,108 @@
       }
     }
 
-    // 2. Check draggable SL / TP line
+    // 2. Vertical drag on Left or Right Price Scale to stretch/compress Y-axis price range
+    if (isOverPriceScale(mx)) {
+      chartView.yAuto = false;
+      const curSpan = chartView.yManualSpan || (chartTransform.maxP - chartTransform.minP);
+      if (chartView.yCenterPrice === null) chartView.yCenterPrice = (chartTransform.minP + chartTransform.maxP) / 2;
+      yDragState = { active: true, startY: my, startSpan: curSpan };
+      overlayCanvas.style.cursor = "ns-resize";
+      needsOverlayRedraw = true;
+      return;
+    }
+
+    // 3. Check draggable SL / TP line
     for (const pos of state.positions) {
       if (pos.symbol !== state.activeSymbol) continue;
       for (const field of ["stopLoss", "takeProfit"]) {
         if (pos[field] !== null && Math.abs(priceToY(pos[field]) - my) <= 9) {
           draggingLine = { positionId: pos.positionId, field };
+          overlayCanvas.style.cursor = "ns-resize";
           return;
         }
       }
     }
 
-    // 3. Otherwise drag-pan chart horizontally
-    chartPanState = { active: true, startX: mx, startOffset: chartView.panOffset };
+    // 4. Otherwise drag-pan chart horizontally (and vertically when Y scale is manual)
+    chartPanState = {
+      active: true,
+      startX: mx,
+      startY: my,
+      startOffset: chartView.panOffset,
+      startCenterY: chartView.yCenterPrice || ((chartTransform.minP + chartTransform.maxP) / 2)
+    };
+    overlayCanvas.style.cursor = "grabbing";
   });
 
-  overlayCanvas.addEventListener("mousemove", e => {
+  window.addEventListener("mousemove", e => {
     const r = overlayCanvas.getBoundingClientRect();
-    mouseStagePos = { x: e.clientX - r.left, y: e.clientY - r.top, inside: true };
+    const mx = e.clientX - r.left, my = e.clientY - r.top;
+    const inside = mx >= 0 && mx <= r.width && my >= 0 && my <= r.height;
+    mouseStagePos = { x: mx, y: my, inside };
+
+    if (yDragState.active) {
+      const m = market[state.activeSymbol];
+      const maxSpan = m ? Math.max(m.markPrice * 0.65, 25000) : 50000;
+      const nextSpan = yDragState.startSpan * Math.exp((my - yDragState.startY) * 0.006);
+      chartView.yManualSpan = Math.max(BOOK_TICK * 8, Math.min(maxSpan, nextSpan));
+      needsBaseRedraw = true; needsOfRedraw = true; needsOverlayRedraw = true;
+      return;
+    }
+
     if (draggingLine) {
       const m = market[state.activeSymbol];
       const pos = state.positions.find(p => p.positionId === draggingLine.positionId);
       if (pos) {
-        pos[draggingLine.field] = snapPrice(m.contract, yToPrice(mouseStagePos.y));
-        needsBaseRedraw = true;
+        pos[draggingLine.field] = snapPrice(m.contract, yToPrice(my));
+        needsBaseRedraw = true; needsOfRedraw = true; needsOverlayRedraw = true;
       }
-    } else if (chartPanState.active) {
-      const dx = mouseStagePos.x - chartPanState.startX;
+      return;
+    }
+
+    if (chartPanState.active) {
+      const dx = mx - chartPanState.startX;
       const pxPerBar = chartTransform.plotW / Math.max(chartView.visibleBars, 1);
       chartView.panOffset = Math.max(0, chartPanState.startOffset + dx / Math.max(pxPerBar, 1));
-      needsBaseRedraw = true;
+      if (!chartView.yAuto) {
+        const dy = my - chartPanState.startY;
+        const curSpan = chartView.yManualSpan || (chartTransform.maxP - chartTransform.minP);
+        chartView.yCenterPrice = chartPanState.startCenterY + (dy / Math.max(chartTransform.plotH, 1)) * curSpan;
+      }
+      needsBaseRedraw = true; needsOfRedraw = true; needsOverlayRedraw = true;
+      return;
+    }
+
+    if (inside) {
+      let cur = isOverPriceScale(mx) ? "ns-resize" : "crosshair";
+      if (autoScaleBadgeBox && mx >= autoScaleBadgeBox.x && mx <= autoScaleBadgeBox.x + autoScaleBadgeBox.w && my >= autoScaleBadgeBox.y && my <= autoScaleBadgeBox.y + autoScaleBadgeBox.h) {
+        cur = "pointer";
+      } else if (cur === "crosshair") {
+        for (const hit of closeBtnHitBoxes) {
+          if (mx >= hit.x && mx <= hit.x + hit.w && my >= hit.y && my <= hit.y + hit.h) { cur = "pointer"; break; }
+        }
+        if (cur === "crosshair") {
+          for (const pos of state.positions) {
+            if (pos.symbol !== state.activeSymbol) continue;
+            if ((pos.stopLoss !== null && Math.abs(priceToY(pos.stopLoss) - my) <= 8) || (pos.takeProfit !== null && Math.abs(priceToY(pos.takeProfit) - my) <= 8)) {
+              cur = "ns-resize"; break;
+            }
+          }
+        }
+      }
+      overlayCanvas.style.cursor = cur;
+      needsOverlayRedraw = true;
     }
   });
-  overlayCanvas.addEventListener("mouseleave", () => { mouseStagePos.inside = false; draggingLine = null; chartPanState.active = false; });
+  overlayCanvas.addEventListener("mouseleave", () => {
+    mouseStagePos.inside = false;
+    needsOverlayRedraw = true;
+  });
   window.addEventListener("mouseup", () => {
     if (draggingLine) { draggingLine = null; persistState(); renderBlotter(); }
     chartPanState.active = false;
+    yDragState.active = false;
+    overlayCanvas.style.cursor = isOverPriceScale(mouseStagePos.x) ? "ns-resize" : "crosshair";
   });
 
   // ==================== FLOATING RESIZABLE CONE BOXES ====================
@@ -2384,8 +2936,12 @@
         </div>
       `;
       row.addEventListener("click", () => {
-        state.activeSymbol = c.symbol; needsBaseRedraw = true; persistState();
+        state.activeSymbol = c.symbol;
+        chartView.yAuto = true; chartView.panOffset = 0;
+        needsBaseRedraw = true; needsOfRedraw = true; needsOverlayRedraw = true;
+        persistState();
         renderWatchlist(); renderDomAndTape(); renderBlotter();
+        scheduleAutoAi(30);
       });
       root.appendChild(row);
     }
@@ -2421,8 +2977,8 @@
     document.getElementById("hud-symbol").textContent = m.contract.symbol;
     document.getElementById("hud-venue").textContent = m.contract.venueType;
     document.getElementById("hud-tf").textContent = state.activeTimeframe;
-    document.getElementById("hud-ohlc").textContent = `O ${fmtPrice(cb.open)}  H ${fmtPrice(cb.high)}  L ${fmtPrice(cb.low)}  C ${fmtPrice(cb.close)}`;
-    document.getElementById("hud-vwap").textContent = `VWAP ${fmtPrice(cb.vwap)}`;
+    document.getElementById("hud-ohlc").textContent = `O ${Math.round(cb.open).toLocaleString("en-US")} H ${Math.round(cb.high).toLocaleString("en-US")} L ${Math.round(cb.low).toLocaleString("en-US")} C ${fmtPrice(cb.close)}`;
+    document.getElementById("hud-vwap").textContent = `VWAP ${Math.round(cb.vwap).toLocaleString("en-US")}`;
   }
 
   function renderDomAndTape() {
@@ -2878,37 +3434,428 @@
     } catch (_) {}
   }
 
-  async function runAiAnalyzer() {
+  let aiRequestSeq = 0;
+
+  function computeEmaLast(arr, period) {
+    if (!arr.length) return 0;
+    const k = 2 / (period + 1);
+    let ema = arr[0];
+    for (let i = 1; i < arr.length; i++) ema = arr[i] * k + ema * (1 - k);
+    return ema;
+  }
+
+  function computeRsiLast(closes, period = 14) {
+    if (closes.length < period + 1) return 50;
+    let gains = 0, losses = 0;
+    const start = Math.max(1, closes.length - period);
+    for (let i = start; i < closes.length; i++) {
+      const diff = closes[i] - closes[i - 1];
+      if (diff >= 0) gains += diff; else losses += -diff;
+    }
+    if (losses < 1e-9) return 85;
+    const rs = (gains / period) / (losses / period);
+    return 100 - 100 / (1 + rs);
+  }
+
+  function buildLiveAiSnapshot(m) {
+    const allBars = [...m.bars, m.currentBar].filter(Boolean);
+    const closes = allBars.map(b => b.close);
+    const n = allBars.length;
+    const last = allBars[n - 1] || m.currentBar;
+    const close = m.markPrice || last.close;
+
+    const atrSlice = allBars.slice(-14);
+    const avgRange = atrSlice.reduce((s, b) => s + Math.max(0, b.high - b.low), 0) / Math.max(atrSlice.length, 1);
+    const atr1d = Math.max(avgRange * 1.6, m.contract.tickSize * 40);
+
+    const emaFast = computeEmaLast(closes.slice(-30), 9);
+    const emaSlow = computeEmaLast(closes.slice(-45), 21);
+    const rsi14 = computeRsiLast(closes, 14);
+
+    const look = Math.min(12, n - 1);
+    const refBar = look > 0 ? allBars[n - 1 - look] : last;
+    const priceChangePct = look > 0 ? ((close - refBar.close) / Math.max(refBar.close, 1)) * 100 : 0;
+    const cvdSlope = last.cvd - (refBar ? refBar.cvd : 0);
+
+    // True swing structure (BOS / CHoCH)
+    let structureEvent = "NONE";
+    if (n >= 16) {
+      let prevHi = -Infinity, prevLo = Infinity;
+      for (let i = Math.max(0, n - 16); i < n - 1; i++) {
+        if (allBars[i].high > prevHi) prevHi = allBars[i].high;
+        if (allBars[i].low < prevLo) prevLo = allBars[i].low;
+      }
+      const priorUp = emaFast >= emaSlow;
+      if (last.close > prevHi) structureEvent = priorUp ? "BOS_BULL" : "CHOCH_BULL";
+      else if (last.close < prevLo) structureEvent = priorUp ? "CHOCH_BEAR" : "BOS_BEAR";
+    }
+
+    // Live Bookmap Order Book depth & nearest Bid / Ask resting walls
+    const nearDist = BOOK_TICK * 15;
+    let bidDepthNear = 0, askDepthNear = 0;
+    let nearestBidWall = null, nearestAskWall = null;
+    for (const [lvl, sz] of m.lob.bids.entries()) {
+      if (lvl <= m.lob.bestBidLvl && (m.lob.bestBidLvl - lvl) <= nearDist) bidDepthNear += sz;
+      const w = m.lob.walls.get(lvl);
+      const effSz = w ? Math.max(sz, w.target * 0.7) : sz;
+      if (lvl < m.lob.bestBidLvl && (w || sz >= Math.max(10, m.lob.emaHi * 0.45))) {
+        if (!nearestBidWall || effSz > nearestBidWall.size * 0.85 || lvl > nearestBidWall.price) {
+          if (!nearestBidWall || lvl > nearestBidWall.price || effSz > nearestBidWall.size * 1.4) {
+            nearestBidWall = { price: lvl, size: Number(sz.toFixed(2)), type: w ? w.type : "WALL" };
+          }
+        }
+      }
+    }
+    for (const [lvl, sz] of m.lob.asks.entries()) {
+      if (lvl >= m.lob.bestAskLvl && (lvl - m.lob.bestAskLvl) <= nearDist) askDepthNear += sz;
+      const w = m.lob.walls.get(lvl);
+      const effSz = w ? Math.max(sz, w.target * 0.7) : sz;
+      if (lvl > m.lob.bestAskLvl && (w || sz >= Math.max(10, m.lob.emaHi * 0.45))) {
+        if (!nearestAskWall || lvl < nearestAskWall.price || effSz > nearestAskWall.size * 1.4) {
+          nearestAskWall = { price: lvl, size: Number(sz.toFixed(2)), type: w ? w.type : "WALL" };
+        }
+      }
+    }
+    const imbalanceRatio = (bidDepthNear - askDepthNear) / Math.max(bidDepthNear + askDepthNear, 1e-6);
+
+    const recentBubs = m.bubbles.slice(-18);
+    let recentBuyAbsorption = 0, recentSellAbsorption = 0;
+    for (const b of recentBubs) {
+      if (!b.absorbed) continue;
+      if (b.side === "BUY") recentBuyAbsorption += 1; else recentSellAbsorption += 1;
+    }
+
+    let confirmed = 0, rejected = 0, bullW = 0, totW = 0;
+    const hIdx = (m.cone && m.cone.horizonBars ? m.cone.horizonBars : 5) - 1;
+    for (const a of m.analogues) {
+      if (a.status === "confirmed") confirmed += 1;
+      else if (a.status === "rejected") rejected += 1;
+      const w = Math.max(0, a.weight || 0);
+      totW += w;
+      if (a.projectedPath && a.projectedPath[hIdx] > 0) bullW += w;
+    }
+    const bullPct = totW > 0 ? (bullW / totW) * 100 : 50;
+
+    return {
+      timeframe: state.activeTimeframe,
+      close,
+      atr1d: Number(atr1d.toFixed(2)),
+      vwap: Number((last.vwap || close).toFixed(2)),
+      cvdDelta: Number((last.delta || 0).toFixed(2)),
+      cvdSlope: Number(cvdSlope.toFixed(2)),
+      structureEvent,
+      rsi14: Number(rsi14.toFixed(1)),
+      emaFast: Number(emaFast.toFixed(2)),
+      emaSlow: Number(emaSlow.toFixed(2)),
+      priceChangePct: Number(priceChangePct.toFixed(3)),
+      weeklyRegime: m.weeklyRegime,
+      forecastCone: m.cone,
+      analogueSummary: {
+        total: m.analogues.length,
+        confirmed,
+        rejected,
+        bullPct: Number(bullPct.toFixed(1)),
+        bearPct: Number((100 - bullPct).toFixed(1))
+      },
+      orderBook: {
+        bestBid: m.bid,
+        bestAsk: m.ask,
+        spread: Number((m.ask - m.bid).toFixed(2)),
+        bidDepthNear: Number(bidDepthNear.toFixed(2)),
+        askDepthNear: Number(askDepthNear.toFixed(2)),
+        imbalanceRatio: Number(imbalanceRatio.toFixed(3)),
+        nearestBidWall,
+        nearestAskWall,
+        recentBuyAbsorption,
+        recentSellAbsorption,
+        spoofPulls: m.lob.spoofPullCount || 0
+      }
+    };
+  }
+
+  function evaluateLocalSixPillars(m, lm) {
+    const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+    const sigLbl = s => s >= 35 ? "STRONG_BULL" : (s >= 12 ? "BULLISH" : (s <= -35 ? "STRONG_BEAR" : (s <= -12 ? "BEARISH" : "NEUTRAL")));
+    const c = m.contract, q = m.cone.quantiles, hIdx = m.cone.horizonBars - 1;
+    const p25 = q.p25[hIdx], p50 = q.p50[hIdx], p75 = q.p75[hIdx];
+    const conf = m.cone.confidenceScore, atr = Math.max(lm.atr1d, c.tickSize * 2), close = lm.close;
+
+    const edgeAtr = (p50 - close) / atr;
+    const skew = ((p75 - close) - (close - p25)) / Math.max(p75 - p25, c.tickSize);
+    const confRatio = (lm.analogueSummary.confirmed - lm.analogueSummary.rejected) / Math.max(lm.analogueSummary.confirmed + lm.analogueSummary.rejected, 1);
+    const confScale = conf >= 65 ? 1.0 : clamp(0.45 + (conf / 65) * 0.55, 0.35, 1.0);
+    const coneScore = Number(clamp((edgeAtr * 68 + skew * 28 + confRatio * 18) * confScale, -100, 100).toFixed(1));
+
+    const ob = lm.orderBook;
+    let wallPres = 0;
+    if (ob.nearestBidWall) wallPres += clamp((ob.nearestBidWall.size / 18) / Math.max(Math.abs(close - ob.nearestBidWall.price) / atr, 0.25), 0, 45);
+    if (ob.nearestAskWall) wallPres -= clamp((ob.nearestAskWall.size / 18) / Math.max(Math.abs(ob.nearestAskWall.price - close) / atr, 0.25), 0, 45);
+    const absScore = clamp((ob.recentSellAbsorption - ob.recentBuyAbsorption) * 14, -35, 35);
+    const lobScore = Number(clamp(ob.imbalanceRatio * 65 + wallPres * 0.7 + absScore, -100, 100).toFixed(1));
+
+    const vwapAtr = (close - lm.vwap) / atr;
+    const normCvd = lm.cvdSlope / Math.max(Math.abs(lm.cvdSlope) + 12, 12);
+    let flowRaw = clamp(vwapAtr * 36 + normCvd * 64, -100, 100);
+    const flags = [];
+    if ((lm.priceChangePct > 0.15 || lm.emaFast > lm.emaSlow * 1.0005) && lm.cvdSlope < -0.5) {
+      flags.push("BEARISH_CVD_DIVERGENCE"); flowRaw = Math.min(flowRaw, -18);
+    } else if ((lm.priceChangePct < -0.15 || lm.emaFast < lm.emaSlow * 0.9995) && lm.cvdSlope > 0.5) {
+      flags.push("BULLISH_CVD_DIVERGENCE"); flowRaw = Math.max(flowRaw, 18);
+    }
+    const flowScore = Number(clamp(flowRaw, -100, 100).toFixed(1));
+
+    const smap = { BOS_BULL: 75, CHOCH_BULL: 55, BOS_BEAR: -75, CHOCH_BEAR: -55 };
+    const structScore = smap[lm.structureEvent] || 0;
+
+    let momRaw = clamp(((lm.emaFast - lm.emaSlow) / atr) * 60 + (lm.rsi14 - 50) * 1.6 * 0.55, -100, 100);
+    const overbought = lm.rsi14 >= 76, oversold = lm.rsi14 <= 24;
+    if (overbought) { flags.push("RSI_OVERBOUGHT"); momRaw = Math.min(momRaw, -10); }
+    else if (oversold) { flags.push("RSI_OVERSOLD"); momRaw = Math.max(momRaw, 10); }
+    const momScore = Number(clamp(momRaw, -100, 100).toFixed(1));
+
+    let regRaw = lm.weeklyRegime.trend === "UPTREND" ? 60 : (lm.weeklyRegime.trend === "DOWNTREND" ? -60 : 0);
+    if (lm.weeklyRegime.volBucket === "HIGH_VOL") regRaw *= 0.85;
+    const regScore = Number(clamp(regRaw, -100, 100).toFixed(1));
+
+    const pillars = [
+      { id: "cone", label: "Analogue Cone", weight: 0.25, score: coneScore, signal: sigLbl(coneScore), detail: `p50 $${Math.round(p50).toLocaleString()} (${edgeAtr >= 0 ? "+" : ""}${edgeAtr.toFixed(2)} ATR), conf ${conf}` },
+      { id: "lob", label: "Bookmap LOB", weight: 0.25, score: lobScore, signal: sigLbl(lobScore), detail: `Imb ${ob.imbalanceRatio >= 0 ? "+" : ""}${ob.imbalanceRatio.toFixed(2)} (B ${ob.bidDepthNear.toFixed(1)} vs A ${ob.askDepthNear.toFixed(1)} BTC)` },
+      { id: "flow", label: "CVD & VWAP", weight: 0.20, score: flowScore, signal: sigLbl(flowScore), detail: `VWAP ${vwapAtr >= 0 ? "+" : ""}${vwapAtr.toFixed(2)} ATR, CVD slope ${lm.cvdSlope.toFixed(1)}` },
+      { id: "structure", label: "SMC Structure", weight: 0.15, score: structScore, signal: sigLbl(structScore), detail: `Event ${lm.structureEvent}` },
+      { id: "momentum", label: "Momentum / RSI", weight: 0.10, score: momScore, signal: sigLbl(momScore), detail: `RSI(14) ${lm.rsi14.toFixed(1)}` },
+      { id: "regime", label: "Macro Regime", weight: 0.05, score: regScore, signal: sigLbl(regScore), detail: `${lm.weeklyRegime.trend} | ${lm.weeklyRegime.volBucket}` }
+    ];
+    let comp = pillars.reduce((s, p) => s + p.weight * p.score, 0);
+    if (comp > 12 && ob.nearestAskWall && (ob.nearestAskWall.price - close) >= 0 && (ob.nearestAskWall.price - close) < 0.4 * atr && ob.nearestAskWall.size >= 8) {
+      flags.push("OVERHEAD_ASK_WALL"); comp -= Math.min(18, ob.nearestAskWall.size * 0.6);
+    }
+    if (comp < -12 && ob.nearestBidWall && (close - ob.nearestBidWall.price) >= 0 && (close - ob.nearestBidWall.price) < 0.4 * atr && ob.nearestBidWall.size >= 8) {
+      flags.push("UNDERFOOT_BID_WALL"); comp += Math.min(18, ob.nearestBidWall.size * 0.6);
+    }
+    comp = Number(clamp(comp, -100, 100).toFixed(1));
+
+    let stance = "STAND_ASIDE";
+    if (comp >= 22 && !overbought && (lm.weeklyRegime.trend !== "DOWNTREND" || comp >= 48)) stance = "LONG";
+    else if (comp <= -22 && !oversold && (lm.weeklyRegime.trend !== "UPTREND" || comp <= -48)) stance = "SHORT";
+
+    const entry = snapPrice(c, close);
+    const minD = Math.max(atr * 0.35, c.tickSize * 4), maxD = Math.max(atr * 2.2, c.tickSize * 8);
+    const isLongBias = stance === "LONG" || (stance === "STAND_ASIDE" && comp >= 0);
+    let sl, tp;
+    if (isLongBias) {
+      let sc = Math.min(p25, close - 0.85 * atr);
+      if (ob.nearestBidWall && ob.nearestBidWall.price < entry - c.tickSize * 3) sc = Math.min(sc, ob.nearestBidWall.price - c.tickSize * 2);
+      sl = snapPrice(c, clamp(sc, entry - maxD, entry - minD));
+      const risk = Math.max(entry - sl, c.tickSize);
+      let tc = Math.max(p75, close + 1.5 * atr);
+      if (ob.nearestAskWall && (ob.nearestAskWall.price - c.tickSize - entry) / risk >= 1.4) tc = Math.max(ob.nearestAskWall.price - c.tickSize, entry + 1.4 * risk);
+      tp = snapPrice(c, Math.max(tc, entry + atr * 0.6));
+    } else {
+      let sc = Math.max(p75, close + 0.85 * atr);
+      if (ob.nearestAskWall && ob.nearestAskWall.price > entry + c.tickSize * 3) sc = Math.max(sc, ob.nearestAskWall.price + c.tickSize * 2);
+      sl = snapPrice(c, clamp(sc, entry + minD, entry + maxD));
+      const risk = Math.max(sl - entry, c.tickSize);
+      let tc = Math.min(p25, close - 1.5 * atr);
+      if (ob.nearestBidWall && (entry - (ob.nearestBidWall.price + c.tickSize)) / risk >= 1.4) tc = Math.min(ob.nearestBidWall.price + c.tickSize, entry - 1.4 * risk);
+      tp = snapPrice(c, Math.min(tc, entry - atr * 0.6));
+    }
+    const rr = Number((Math.abs(tp - entry) / Math.max(Math.abs(entry - sl), c.tickSize)).toFixed(2));
+    if (stance !== "STAND_ASIDE" && rr < 1.35) { stance = "STAND_ASIDE"; flags.push("POOR_RISK_REWARD"); }
+    const coneDir = p50 > close ? 1 : (p50 < close ? -1 : 0);
+    if (stance !== "STAND_ASIDE" && (conf < 50 || (stance === "LONG" && coneDir < 0) || (stance === "SHORT" && coneDir > 0))) {
+      stance = "STAND_ASIDE"; flags.push("CONE_AI_DIVERGENCE");
+    }
+    const dir = (stance === "LONG" || (stance === "STAND_ASIDE" && comp >= 0)) ? 1 : -1;
+    const alignedPillars = pillars.filter(p => p.score * dir >= 10).length;
+    const setupGrade = stance === "STAND_ASIDE" ? "NO_TRADE" : ((Math.abs(comp) >= 52 && alignedPillars >= 4 && rr >= 2.0 && !flags.length) ? "A" : (Math.abs(comp) >= 32 && rr >= 1.5 ? "B" : "C"));
+
+    const bwTxt = ob.nearestBidWall ? `$${Math.round(ob.nearestBidWall.price).toLocaleString()} (${ob.nearestBidWall.size.toFixed(1)} BTC)` : "none";
+    const awTxt = ob.nearestAskWall ? `$${Math.round(ob.nearestAskWall.price).toLocaleString()} (${ob.nearestAskWall.size.toFixed(1)} BTC)` : "none";
+    return {
+      output: {
+        requestId: `local-${Date.now()}`, asOfUtcTsMs: state.simClockUtcMs, stance, setupGrade,
+        suggestedEntry: entry, suggestedStopLoss: sl, suggestedTakeProfit: tp,
+        conflictFlags: flags,
+        rationaleBullets: [
+          `Composite ${comp >= 0 ? "+" : ""}${comp}/100 (${alignedPillars}/6 pillars aligned on ${state.activeTimeframe}) | Cone p50 $${Math.round(p50).toLocaleString()} (conf ${conf}/100).`,
+          `LOB walls: Bid ${bwTxt} vs Ask ${awTxt} | Imbalance ${ob.imbalanceRatio.toFixed(2)}, abs +${ob.recentSellAbsorption}/-${ob.recentBuyAbsorption}.`,
+          `Flow: VWAP $${Math.round(lm.vwap).toLocaleString()} (${vwapAtr.toFixed(2)} ATR), CVD slope ${lm.cvdSlope.toFixed(1)}, RSI ${lm.rsi14.toFixed(1)}, SMC ${lm.structureEvent}.`,
+          stance === "STAND_ASIDE" ? `Standing aside (${flags.join(", ") || "conviction below +/-22"}); R:R ${rr.toFixed(2)}x.` : `${stance} Grade ${setupGrade}: Entry ${fmtPrice(entry)} | SL ${fmtPrice(sl)} | TP ${fmtPrice(tp)} (${rr.toFixed(2)}x R:R).`
+        ]
+      },
+      diagnostics: {
+        compositeScore: comp, engineMode: "LOCAL_OFFLINE_6PILLAR", timeframe: state.activeTimeframe,
+        riskReward: rr, alignedPillars, pillars,
+        wallContext: ob, regimeContext: { ...lm.weeklyRegime, empiricalCoverage90: m.empiricalCoverage90, conformalAdjusted: m.conformalAdjusted },
+        analogueConsensus: lm.analogueSummary,
+        invalidationSummary: stance === "LONG" ? `Invalidate LONG below ${fmtPrice(sl)}` : (stance === "SHORT" ? `Invalidate SHORT above ${fmtPrice(sl)}` : "Wait for stronger directional conviction")
+      }
+    };
+  }
+
+  async function runAiAnalyzer(isAuto = false) {
     const sym = state.activeSymbol, m = market[sym];
-    document.getElementById("ai-grade-badge").textContent = "RUNNING...";
+    if (!m) return;
+    const seq = ++aiRequestSeq;
+    const liveMarket = buildLiveAiSnapshot(m);
+    const activeShockTags = WORLD_EVENTS
+      .filter(ev => state.mapLayers[ev.layer] && ev.sev === "HIGH")
+      .map(ev => ev.layer.toUpperCase().replace(/[^A-Z0-9]+/g, "_"));
+
+    if (!isAuto) document.getElementById("ai-grade-badge").textContent = "RUNNING...";
     try {
-      const res = await fetch("/api/ai/analyze", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ symbol: sym, activeShockTags: [] }) });
-      if (!res.ok) throw new Error();
-      const data = await res.json();
-      renderAiCard(data.output);
-      pushTapeEvent("AI", `${sym} stance=${data.output.stance} (${data.output.setupGrade})`, "amber");
-    } catch (_) {
-      const p50 = m.cone.quantiles.p50[m.cone.horizonBars - 1];
-      const stance = m.cone.confidenceScore >= 65 ? (p50 > m.markPrice ? "LONG" : "SHORT") : "STAND_ASIDE";
-      renderAiCard({
-        stance, setupGrade: stance === "STAND_ASIDE" ? "NO_TRADE" : "B",
-        suggestedEntry: m.markPrice,
-        suggestedStopLoss: stance === "LONG" ? m.cone.quantiles.p05[m.cone.horizonBars - 1] : m.cone.quantiles.p95[m.cone.horizonBars - 1],
-        suggestedTakeProfit: stance === "LONG" ? m.cone.quantiles.p75[m.cone.horizonBars - 1] : m.cone.quantiles.p25[m.cone.horizonBars - 1],
-        conflictFlags: m.cone.confidenceScore < 50 ? ["CONE_AI_DIVERGENCE"] : [],
-        rationaleBullets: [`Local cone evaluation for ${sym}: conf ${m.cone.confidenceScore}/100 across ${m.analogues.length} analogues.`, `Median p50=${fmtPrice(p50)} vs spot=${fmtPrice(m.markPrice)}.`]
+      const res = await fetch("/api/ai/analyze", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          symbol: sym,
+          timeframe: state.activeTimeframe,
+          simClockUtcMs: state.simClockUtcMs,
+          activeShockTags,
+          liveMarket
+        })
       });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      if (seq !== aiRequestSeq) return;
+      renderAiCard(data.output, data.diagnostics, sym, data.input);
+      if (!isAuto) pushTapeEvent("AI", `${sym} (${state.activeTimeframe}) -> ${data.output.stance} [Grade ${data.output.setupGrade}] Score ${(data.diagnostics && data.diagnostics.compositeScore || 0).toFixed(1)}`, "amber");
+    } catch (_) {
+      if (seq !== aiRequestSeq) return;
+      const local = evaluateLocalSixPillars(m, liveMarket);
+      renderAiCard(local.output, local.diagnostics, sym, liveMarket);
+      if (!isAuto) pushTapeEvent("AI", `${sym} local 6-pillar -> ${local.output.stance} [Grade ${local.output.setupGrade}]`, "amber");
     }
   }
 
-  function renderAiCard(out) {
-    document.getElementById("ai-grade-badge").textContent = out.setupGrade || "NO_TRADE";
+  function renderAiCard(out, diag, symbol = state.activeSymbol, inputPayload = null) {
+    const d = diag || {
+      compositeScore: out.stance === "LONG" ? 35 : (out.stance === "SHORT" ? -35 : 0),
+      engineMode: "6-PILLAR",
+      timeframe: state.activeTimeframe,
+      riskReward: 0,
+      alignedPillars: 0,
+      pillars: [],
+      wallContext: {},
+      regimeContext: {},
+      analogueConsensus: {},
+      invalidationSummary: "—"
+    };
+    lastAiAnalysis = { symbol, timeframe: d.timeframe || state.activeTimeframe, output: out, diagnostics: d, input: inputPayload };
+
+    document.getElementById("ai-engine-tag").textContent = d.engineMode === "LOCAL_QUANT_6PILLAR" ? "6-PILLAR" : (d.engineMode || "6-PILLAR");
+    const gEl = document.getElementById("ai-grade-badge");
+    gEl.textContent = out.setupGrade === "NO_TRADE" ? "NO_TRADE" : `Grade ${out.setupGrade}`;
+    gEl.className = `pill mono ${out.setupGrade === "A" ? "bull" : (out.setupGrade === "B" ? "cyan" : (out.setupGrade === "C" ? "amber" : "muted"))}`;
+
     const sEl = document.getElementById("ai-stance");
     sEl.textContent = out.stance;
     sEl.className = `mono ${out.stance === "LONG" ? "bull" : (out.stance === "SHORT" ? "bear" : "amber")}`;
-    document.getElementById("ai-flags").textContent = (out.conflictFlags && out.conflictFlags.length) ? out.conflictFlags.join(", ") : "No conflicts";
+    document.getElementById("ai-rr-badge").textContent = `R:R ${Number(d.riskReward || 0).toFixed(2)}x`;
+    document.getElementById("ai-asof").textContent = `${fmtHHMM(out.asOfUtcTsMs || state.simClockUtcMs)} · ${d.timeframe || state.activeTimeframe}`;
+
+    // Composite Conviction Gauge (-100 to +100)
+    const comp = Math.max(-100, Math.min(100, Number(d.compositeScore) || 0));
+    const fillEl = document.getElementById("ai-conv-fill");
+    const pctHalf = Math.abs(comp) / 2;
+    fillEl.style.left = comp >= 0 ? "50%" : `${50 - pctHalf}%`;
+    fillEl.style.width = `${pctHalf}%`;
+    fillEl.style.background = comp >= 18 ? "var(--bull)" : (comp <= -18 ? "var(--bear)" : "var(--accent)");
+    const scEl = document.getElementById("ai-conv-score");
+    scEl.textContent = `${comp >= 0 ? "+" : ""}${comp.toFixed(1)}`;
+    scEl.className = `mono ${comp >= 18 ? "bull" : (comp <= -18 ? "bear" : "amber")}`;
+
+    // 6-Pillar Scorecard
+    const pGrid = document.getElementById("ai-pillars-grid");
+    pGrid.innerHTML = (d.pillars || []).map(p => {
+      const s = Math.max(-100, Math.min(100, Number(p.score) || 0));
+      const w = Math.abs(s) / 2;
+      const left = s >= 0 ? 50 : (50 - w);
+      const col = s >= 12 ? "var(--bull)" : (s <= -12 ? "var(--bear)" : "var(--accent)");
+      return `<div class="ai-pillar-item" title="${(p.detail || "").replace(/"/g, "&quot;")}">
+        <div class="ai-pillar-top"><span>${p.label}</span><span class="mono" style="color:${col}">${s >= 0 ? "+" : ""}${Math.round(s)}</span></div>
+        <div class="ai-pillar-track"><div class="ai-pillar-fill" style="left:${left}%;width:${w}%;background:${col}"></div></div>
+      </div>`;
+    }).join("");
+
+    // Wall Context Telemetry
+    const wc = d.wallContext || {};
+    const aw = wc.nearestAskWall ? `$${Math.round(wc.nearestAskWall.price).toLocaleString("en-US")}(${Math.round(Number(wc.nearestAskWall.size))}B)` : "none";
+    const bw = wc.nearestBidWall ? `$${Math.round(wc.nearestBidWall.price).toLocaleString("en-US")}(${Math.round(Number(wc.nearestBidWall.size))}B)` : "none";
+    document.getElementById("ai-wall-ctx").textContent = `Ask ${aw} · Bid ${bw}`;
+
     document.getElementById("ai-levels").textContent = `Entry ${fmtPrice(out.suggestedEntry)} | SL ${fmtPrice(out.suggestedStopLoss)} | TP ${fmtPrice(out.suggestedTakeProfit)}`;
+    const flags = out.conflictFlags || [];
+    const fEl = document.getElementById("ai-flags");
+    fEl.textContent = flags.length ? `Flags: ${flags.join(", ")}` : `Aligned: ${d.alignedPillars || 0}/6 pillars · Zero conflicts`;
+    fEl.className = `mono ${flags.length ? "bear" : "bull"}`;
     document.getElementById("ai-bullets").innerHTML = (out.rationaleBullets || []).slice(0, 4).map(b => `<li>${b}</li>`).join("");
+
+    if (state.plotAiSetup) needsOverlayRedraw = true;
+    if (document.getElementById("ai-modal").style.display !== "none") renderAiModal();
+  }
+
+  function renderAiModal() {
+    if (!lastAiAnalysis) return;
+    const { symbol, timeframe, output: out, diagnostics: d, input } = lastAiAnalysis;
+    const ms = document.getElementById("ai-modal-stance");
+    ms.textContent = `${out.stance} (${out.setupGrade})`;
+    ms.className = `pill mono ${out.stance === "LONG" ? "bull" : (out.stance === "SHORT" ? "bear" : "amber")}`;
+    document.getElementById("ai-modal-meta").textContent = `${symbol} · ${timeframe} · ${fmtUtcFull(out.asOfUtcTsMs || state.simClockUtcMs)}`;
+
+    const wc = d.wallContext || {}, ac = d.analogueConsensus || {}, rc = d.regimeContext || {};
+    const awTxt = wc.nearestAskWall ? `$${fmtPrice(wc.nearestAskWall.price)} (${wc.nearestAskWall.size} BTC · ${wc.nearestAskWall.type || "WALL"})` : "No heavy ask wall near spot";
+    const bwTxt = wc.nearestBidWall ? `$${fmtPrice(wc.nearestBidWall.price)} (${wc.nearestBidWall.size} BTC · ${wc.nearestBidWall.type || "WALL"})` : "No heavy bid wall near spot";
+
+    document.getElementById("ai-modal-body").innerHTML = `
+      <div class="ai-modal-grid">
+        <div class="ai-stat-box">
+          <div class="muted" style="font-size:9.5px;text-transform:uppercase;">Composite Signal</div>
+          <div class="kpi-val mono ${d.compositeScore >= 18 ? "bull" : (d.compositeScore <= -18 ? "bear" : "amber")}">${d.compositeScore >= 0 ? "+" : ""}${Number(d.compositeScore).toFixed(1)} / 100</div>
+          <div class="muted mono" style="font-size:10px;margin-top:3px;">${d.alignedPillars}/6 aligned · R:R ${Number(d.riskReward || 0).toFixed(2)}x</div>
+        </div>
+        <div class="ai-stat-box">
+          <div class="muted" style="font-size:9.5px;text-transform:uppercase;">Bookmap Wall Telemetry</div>
+          <div class="mono" style="font-size:10.5px;margin-top:4px;"><span class="bear">Ask:</span> ${awTxt}</div>
+          <div class="mono" style="font-size:10.5px;"><span class="bull">Bid:</span> ${bwTxt}</div>
+          <div class="muted mono" style="font-size:9.5px;margin-top:2px;">Imb ${Number(wc.imbalanceRatio || 0).toFixed(2)} · Abs +${wc.recentSellAbsorption || 0}/-${wc.recentBuyAbsorption || 0} · Spoofs ${wc.spoofPulls || 0}</div>
+        </div>
+        <div class="ai-stat-box">
+          <div class="muted" style="font-size:9.5px;text-transform:uppercase;">Analogue &amp; Regime Gate</div>
+          <div class="mono" style="font-size:10.5px;margin-top:4px;">${rc.trend || "—"} | ${rc.volBucket || "—"}</div>
+          <div class="mono" style="font-size:10px;">Bull ${ac.bullPct || 50}% / Bear ${ac.bearPct || 50}% (${ac.confirmed || 0} conf / ${ac.rejected || 0} rej)</div>
+          <div class="muted mono" style="font-size:9.5px;margin-top:2px;">${d.invalidationSummary || ""}</div>
+        </div>
+      </div>
+      <div class="card" style="padding:8px;">
+        <h3 style="margin-bottom:6px;">Weighted 6-Pillar Technical Breakdown</h3>
+        <table class="grid-table mono">
+          <thead><tr><th>Pillar</th><th>Weight</th><th>Score</th><th>Signal</th><th>Live Quantitative Telemetry</th></tr></thead>
+          <tbody>${(d.pillars || []).map(p => `<tr>
+            <td><strong>${p.label}</strong></td>
+            <td>${Math.round((p.weight || 0) * 100)}%</td>
+            <td class="${p.score >= 12 ? "bull" : (p.score <= -12 ? "bear" : "amber")}">${p.score >= 0 ? "+" : ""}${Number(p.score).toFixed(1)}</td>
+            <td>${p.signal}</td>
+            <td class="muted">${p.detail}</td>
+          </tr>`).join("")}</tbody>
+        </table>
+      </div>
+      <div class="card" style="padding:8px;">
+        <h3 style="margin-bottom:4px;">Setup Levels &amp; Execution Plan</h3>
+        <div class="mono" style="font-size:11px;margin-bottom:5px;">Entry <strong>${fmtPrice(out.suggestedEntry)}</strong> · Stop Loss <strong class="bear">${fmtPrice(out.suggestedStopLoss)}</strong> · Take Profit <strong class="bull">${fmtPrice(out.suggestedTakeProfit)}</strong> · Conflicts: <span class="${(out.conflictFlags || []).length ? "bear" : "bull"}">${(out.conflictFlags || []).join(", ") || "None"}</span></div>
+        <ul class="ai-bullets">${(out.rationaleBullets || []).map(b => `<li>${b}</li>`).join("")}</ul>
+      </div>
+      ${input ? `<details style="font-size:10px;color:var(--ink-2);"><summary style="cursor:pointer;">Inspect Raw Backend Input / Schema Payload JSON</summary><pre class="mono" style="max-height:140px;overflow:auto;background:var(--bg-0);padding:8px;border:1px solid var(--border-1);margin-top:4px;">${JSON.stringify({ output: out, diagnostics: d }, null, 2)}</pre></details>` : ""}
+    `;
+  }
+
+  function openAiModal() {
+    if (!lastAiAnalysis) runAiAnalyzer(false);
+    renderAiModal();
+    document.getElementById("ai-modal").style.display = "flex";
+  }
+  function closeAiModal() {
+    document.getElementById("ai-modal").style.display = "none";
   }
 
   function submitOrder(side, orderType) {
@@ -2932,7 +3879,8 @@
       state.orders.push({ id: `ORD-${Date.now()}-${Math.floor(prng.nextFloat()*999)}`, symbol: contract.symbol, side, qty, limitPrice, stopLoss: sl, takeProfit: tp });
       pushTapeEvent("ORDER", `Working ${side} LMT ${qty} ${contract.symbol} @ ${fmtPrice(limitPrice)}`, "amber");
     }
-    needsBaseRedraw = true; persistState(); renderBlotter(); renderHeaderMetrics();
+    needsBaseRedraw = true; needsOfRedraw = true; needsOverlayRedraw = true;
+    persistState(); renderBlotter(); renderHeaderMetrics();
   }
 
   // ==================== EVENT BINDINGS ====================
@@ -2958,6 +3906,7 @@
   function togglePause() { state.isPaused = !state.isPaused; refreshLockState(); renderHeaderMetrics(); persistState(); }
   document.getElementById("btn-play-pause").addEventListener("click", togglePause);
   window.addEventListener("keydown", e => {
+    if (e.code === "Escape" && document.getElementById("ai-modal").style.display !== "none") { closeAiModal(); return; }
     if (e.code !== "Space") return;
     const tag = (document.activeElement && document.activeElement.tagName || "").toUpperCase();
     if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
@@ -2973,13 +3922,23 @@
     });
   });
 
+  function syncToolbarButtons() {
+    document.querySelectorAll(".tf-btn").forEach(b => b.classList.toggle("on", b.dataset.tf === state.activeTimeframe));
+    document.querySelectorAll("#of-toolbar .of-btn[data-of]").forEach(b => b.classList.toggle("on", Boolean(state.orderFlowToggles[b.dataset.of])));
+    document.getElementById("btn-ai-auto").classList.toggle("on-amber", Boolean(state.aiAutoSync));
+    document.getElementById("btn-ai-plot").classList.toggle("on", Boolean(state.plotAiSetup));
+    syncHeatmapControls();
+  }
+
   document.querySelectorAll(".tf-btn").forEach(btn => {
-    btn.classList.toggle("on", btn.dataset.tf === state.activeTimeframe);
     btn.addEventListener("click", () => {
       state.activeTimeframe = btn.dataset.tf;
-      document.querySelectorAll(".tf-btn").forEach(b => b.classList.toggle("on", b.dataset.tf === state.activeTimeframe));
+      syncToolbarButtons();
       state.contracts.forEach(initSymbolMarket);
-      chartView.panOffset = 0; needsBaseRedraw = true; persistState(); renderConeBoxes();
+      chartView.panOffset = 0; chartView.yAuto = true; chartView.yCenterPrice = null; chartView.yManualSpan = null;
+      needsBaseRedraw = true; needsOfRedraw = true; needsOverlayRedraw = true;
+      persistState(); renderConeBoxes(); renderDomAndTape();
+      scheduleAutoAi(30);
     });
   });
 
@@ -2988,7 +3947,14 @@
     persistState(); renderConeBoxes();
   });
   document.getElementById("btn-chart-auto").addEventListener("click", () => {
-    chartView.visibleBars = 76; chartView.panOffset = 0; needsBaseRedraw = true;
+    chartView.visibleBars = 76;
+    chartView.panOffset = 0;
+    chartView.yAuto = true;
+    chartView.yCenterPrice = null;
+    chartView.yManualSpan = null;
+    needsBaseRedraw = true;
+    needsOfRedraw = true;
+    needsOverlayRedraw = true;
   });
 
   function switchTab(tabName) {
@@ -3017,7 +3983,9 @@
   }
 
   document.getElementById("hm-cmap").addEventListener("change", e => {
-    state.heatmapSettings.colormap = e.target.value; needsBaseRedraw = true; persistState();
+    state.heatmapSettings.colormap = e.target.value;
+    rebuildPackedHeatmapLut();
+    needsBaseRedraw = true; persistState();
   });
   document.getElementById("hm-lo").addEventListener("input", e => {
     state.heatmapSettings.lowerCutoffPct = Number(e.target.value);
@@ -3031,6 +3999,7 @@
   });
   document.getElementById("hm-dim").addEventListener("input", e => {
     state.heatmapSettings.dimming = Number(e.target.value) / 100;
+    rebuildPackedHeatmapLut();
     needsBaseRedraw = true; persistState();
   });
 
@@ -3041,7 +4010,8 @@
       state.orderFlowToggles[key] = !state.orderFlowToggles[key];
       btn.classList.toggle("on", state.orderFlowToggles[key]);
       if (key === "heatmap") syncHeatmapControls();
-      needsBaseRedraw = true; renderDomAndTape(); persistState();
+      needsBaseRedraw = true; needsOfRedraw = true; needsOverlayRedraw = true;
+      renderDomAndTape(); persistState();
     });
   });
 
@@ -3056,7 +4026,28 @@
     });
     persistState(); renderConeBoxes();
   });
-  document.getElementById("btn-run-ai").addEventListener("click", runAiAnalyzer);
+  document.getElementById("btn-run-ai").addEventListener("click", () => runAiAnalyzer(false));
+  document.getElementById("btn-ai-auto").addEventListener("click", () => {
+    state.aiAutoSync = !state.aiAutoSync;
+    syncToolbarButtons(); persistState();
+    if (state.aiAutoSync) runAiAnalyzer(true);
+  });
+  document.getElementById("btn-ai-expand").addEventListener("click", openAiModal);
+  document.getElementById("btn-ai-modal-close").addEventListener("click", closeAiModal);
+  document.getElementById("btn-ai-modal-refresh").addEventListener("click", () => runAiAnalyzer(false));
+  document.getElementById("ai-modal").addEventListener("click", e => { if (e.target === e.currentTarget) closeAiModal(); });
+  document.getElementById("btn-ai-stage").addEventListener("click", () => {
+    if (!lastAiAnalysis || !lastAiAnalysis.output) return;
+    const o = lastAiAnalysis.output;
+    document.getElementById("ord-limit").value = o.suggestedEntry;
+    document.getElementById("ord-sl").value = o.suggestedStopLoss;
+    document.getElementById("ord-tp").value = o.suggestedTakeProfit;
+    pushTapeEvent("AI", `Staged AI ${o.stance} bracket (Entry ${fmtPrice(o.suggestedEntry)} | SL ${fmtPrice(o.suggestedStopLoss)} | TP ${fmtPrice(o.suggestedTakeProfit)}) to Order Ticket`, "cyan");
+  });
+  document.getElementById("btn-ai-plot").addEventListener("click", () => {
+    state.plotAiSetup = !state.plotAiSetup;
+    syncToolbarButtons(); needsOverlayRedraw = true; persistState();
+  });
 
   document.querySelectorAll(".blotter-tab").forEach(btn => {
     btn.addEventListener("click", () => {
@@ -3077,7 +4068,8 @@
   document.getElementById("set-seed").addEventListener("change", e => {
     state.prng.seed = Math.floor(Number(e.target.value) || 20260801); state.prng.stepCount = 0;
     prng = createMulberry32(state.prng.seed, 0); state.contracts.forEach(initSymbolMarket);
-    needsBaseRedraw = true; persistState(); renderConeBoxes();
+    needsBaseRedraw = true; needsOfRedraw = true; needsOverlayRedraw = true;
+    persistState(); renderConeBoxes(); scheduleAutoAi(50);
   });
   document.getElementById("set-vol-scale").addEventListener("input", e => { state.riskRules.volatilityScale = Math.max(0.1, Number(e.target.value)); document.getElementById("val-vol-scale").textContent = state.riskRules.volatilityScale.toFixed(2); persistState(); });
   document.getElementById("set-news-freq").addEventListener("input", e => { state.riskRules.newsFrequency = Math.max(0, Math.min(1, Number(e.target.value))); document.getElementById("val-news-freq").textContent = state.riskRules.newsFrequency.toFixed(2); persistState(); });
@@ -3110,7 +4102,9 @@
         if (!parsed || parsed.schemaVersion !== 1) throw new Error("Unsupported schemaVersion");
         localStorage.setItem(STORAGE_KEY, JSON.stringify(parsed));
         state = loadPersistedState(); prng = createMulberry32(state.prng.seed, state.prng.stepCount || 0);
-        state.contracts.forEach(initSymbolMarket); refreshLockState(); syncSettingsInputs(); syncHeatmapControls(); switchTab(state.activeTab);
+        rebuildPackedHeatmapLut();
+        state.contracts.forEach(initSymbolMarket); refreshLockState(); syncSettingsInputs(); syncToolbarButtons(); switchTab(state.activeTab);
+        scheduleAutoAi(50);
         pushTapeEvent("STATE", "Imported TerminalSessionState JSON", "bull");
       } catch (err) { pushTapeEvent("STATE", `Import failed: ${err.message}`, "bear"); }
     };
@@ -3118,8 +4112,11 @@
   });
   document.getElementById("btn-reset-session").addEventListener("click", () => {
     localStorage.removeItem(STORAGE_KEY); state = factoryDefaultState(); prng = createMulberry32(state.prng.seed, 0);
-    state.contracts.forEach(initSymbolMarket); refreshLockState(); syncSettingsInputs(); syncHeatmapControls(); switchTab("TERMINAL");
+    chartView = { visibleBars: 76, panOffset: 0, yAuto: true, yCenterPrice: null, yManualSpan: null };
+    rebuildPackedHeatmapLut();
+    state.contracts.forEach(initSymbolMarket); refreshLockState(); syncSettingsInputs(); syncToolbarButtons(); switchTab("TERMINAL");
     renderWatchlist(); renderDomAndTape(); renderBlotter(); renderConeBoxes();
+    scheduleAutoAi(50);
     pushTapeEvent("STATE", "Session reset to factory Aug 2026 Bitcoin defaults", "amber");
   });
 
@@ -3130,10 +4127,11 @@
   };
 
   // ==================== BOOT & LOOPS ====================
+  rebuildPackedHeatmapLut();
   state.contracts.forEach(initSymbolMarket);
   document.querySelectorAll("#speed-group .btn").forEach(b => b.classList.toggle("active", Number(b.dataset.speed) === state.speedMultiplier));
-  refreshLockState(); syncSettingsInputs(); syncHeatmapControls(); renderWatchlist(); renderHeaderMetrics(); renderDomAndTape(); renderBlotter(); renderConeBoxes(); switchTab(state.activeTab);
-  pushTapeEvent("BOOT", "Intergestic v1.3 ready | Unified LimitOrderBook + Time/Price-Locked Bookmap Pro Heatmap + COB + Smart DOM", "bull");
+  refreshLockState(); syncSettingsInputs(); syncToolbarButtons(); renderWatchlist(); renderHeaderMetrics(); renderDomAndTape(); renderBlotter(); renderConeBoxes(); switchTab(state.activeTab);
+  pushTapeEvent("BOOT", "Intergestic v1.4 ready | 60fps Pixel-Buffer Bookmap Heatmap + Y-Scale Zoom + 6-Pillar AI Analyzer", "bull");
 
   setInterval(() => {
     stepSimulation(1.0); renderHeaderMetrics(); renderWatchlist(); renderDomAndTape();
@@ -3146,9 +4144,23 @@
     try {
       if (state.activeTab === "TERMINAL") {
         const m = market[state.activeSymbol];
-        if (needsBaseRedraw) { drawBaseLayer(m); needsBaseRedraw = false; }
-        if (nowMs - lastOrderFlowDrawMs >= 83) { drawOrderFlowLayer(m); lastOrderFlowDrawMs = nowMs; }
-        drawOverlayLayer(m);
+        if (needsBaseRedraw) {
+          drawBaseLayer(m);
+          needsBaseRedraw = false;
+          drawOrderFlowLayer(m);
+          needsOfRedraw = false;
+          lastOrderFlowDrawMs = nowMs;
+          needsOverlayRedraw = true;
+        } else if (needsOfRedraw && nowMs - lastOrderFlowDrawMs >= 60) {
+          drawOrderFlowLayer(m);
+          needsOfRedraw = false;
+          lastOrderFlowDrawMs = nowMs;
+          needsOverlayRedraw = true;
+        }
+        if (needsOverlayRedraw) {
+          drawOverlayLayer(m);
+          needsOverlayRedraw = false;
+        }
       }
     } catch (err) { console.error("rAF isolated error:", err); }
     requestAnimationFrame(animationLoop);
@@ -3156,6 +4168,7 @@
   syncCanvasSizes();
   requestAnimationFrame(animationLoop);
   connectWebSocket();
+  scheduleAutoAi(120);
 })();
 </script>
 </body>
