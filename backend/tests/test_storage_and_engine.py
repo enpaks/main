@@ -178,6 +178,8 @@ def test_fastapi_endpoints_and_websocket() -> None:
         r_ai = client.post("/api/ai/analyze", json={"symbol": "BTCUSD", "activeShockTags": []})
         assert r_ai.status_code == 200
         assert r_ai.json()["output"]["stance"] in ("LONG", "SHORT", "STAND_ASIDE")
+        assert "diagnostics" in r_ai.json()
+        assert len(r_ai.json()["diagnostics"]["pillars"]) == 6
 
         r_html = client.get("/")
         assert r_html.status_code == 200
@@ -186,3 +188,189 @@ def test_fastapi_endpoints_and_websocket() -> None:
         with client.websocket_connect("/ws/terminal") as ws:
             first_msg = ws.receive_json()
             assert first_msg["type"] == "health_status"
+
+
+def test_ai_analyzer_dynamic_long_short_stand_aside_and_diagnostics() -> None:
+    import jsonschema
+    from fastapi.testclient import TestClient
+
+    from backend.app import app
+    from backend.config import load_shared_schema
+
+    schema = load_shared_schema()
+    ai_out_schema = {"$schema": schema["$schema"], "$defs": schema["$defs"], "$ref": "#/$defs/AiAnalyzerOutput"}
+
+    with TestClient(app) as client:
+        # 1. Strong bullish market -> LONG with SL < Entry < TP
+        bull_resp = client.post(
+            "/api/ai/analyze",
+            json={
+                "symbol": "BTCUSD",
+                "timeframe": "15m",
+                "simClockUtcMs": AUG_2026_UTC_MS,
+                "activeShockTags": [],
+                "liveMarket": {
+                    "close": 108500.0,
+                    "atr1d": 1200.0,
+                    "vwap": 107600.0,
+                    "cvdDelta": 42.0,
+                    "cvdSlope": 28.0,
+                    "structureEvent": "BOS_BULL",
+                    "rsi14": 60.0,
+                    "emaFast": 108350.0,
+                    "emaSlow": 107900.0,
+                    "priceChangePct": 0.8,
+                    "weeklyRegime": {"trend": "UPTREND", "volBucket": "NORMAL_VOL"},
+                    "forecastCone": {
+                        "symbol": "BTCUSD",
+                        "timeframe": "1d",
+                        "asOfUtcTsMs": AUG_2026_UTC_MS,
+                        "horizonBars": 5,
+                        "confidenceScore": 84,
+                        "empiricalCoverage90": 0.90,
+                        "conformalAdjusted": False,
+                        "analogueCount": 200,
+                        "quantiles": {
+                            "p05": [105800.0] * 5,
+                            "p25": [107600.0] * 5,
+                            "p50": [110100.0] * 5,
+                            "p75": [112400.0] * 5,
+                            "p95": [114800.0] * 5,
+                        },
+                    },
+                    "orderBook": {
+                        "bidDepthNear": 68.0,
+                        "askDepthNear": 18.0,
+                        "imbalanceRatio": 0.58,
+                        "nearestBidWall": {"price": 107950.0, "size": 32.0, "type": "INST"},
+                        "nearestAskWall": {"price": 111800.0, "size": 21.0, "type": "INST"},
+                        "recentSellAbsorption": 3,
+                        "recentBuyAbsorption": 0,
+                        "spoofPulls": 0,
+                    },
+                },
+            },
+        )
+        assert bull_resp.status_code == 200
+        bull_data = bull_resp.json()
+        jsonschema.validate(instance=bull_data["output"], schema=ai_out_schema)
+        assert bull_data["output"]["stance"] == "LONG"
+        assert bull_data["output"]["suggestedStopLoss"] < bull_data["output"]["suggestedEntry"] < bull_data["output"]["suggestedTakeProfit"]
+        assert bull_data["diagnostics"]["compositeScore"] > 0
+        assert len(bull_data["diagnostics"]["pillars"]) == 6
+
+        # 2. Strong bearish market -> SHORT with TP < Entry < SL
+        bear_resp = client.post(
+            "/api/ai/analyze",
+            json={
+                "symbol": "BTC_PERP",
+                "timeframe": "1h",
+                "simClockUtcMs": AUG_2026_UTC_MS,
+                "activeShockTags": [],
+                "liveMarket": {
+                    "close": 108500.0,
+                    "atr1d": 1200.0,
+                    "vwap": 109400.0,
+                    "cvdDelta": -48.0,
+                    "cvdSlope": -31.0,
+                    "structureEvent": "BOS_BEAR",
+                    "rsi14": 38.0,
+                    "emaFast": 108650.0,
+                    "emaSlow": 109200.0,
+                    "priceChangePct": -0.9,
+                    "weeklyRegime": {"trend": "DOWNTREND", "volBucket": "HIGH_VOL"},
+                    "forecastCone": {
+                        "symbol": "BTC_PERP",
+                        "timeframe": "1d",
+                        "asOfUtcTsMs": AUG_2026_UTC_MS,
+                        "horizonBars": 5,
+                        "confidenceScore": 82,
+                        "empiricalCoverage90": 0.90,
+                        "conformalAdjusted": False,
+                        "analogueCount": 200,
+                        "quantiles": {
+                            "p05": [103200.0] * 5,
+                            "p25": [105200.0] * 5,
+                            "p50": [106900.0] * 5,
+                            "p75": [109200.0] * 5,
+                            "p95": [111000.0] * 5,
+                        },
+                    },
+                    "orderBook": {
+                        "bidDepthNear": 16.0,
+                        "askDepthNear": 74.0,
+                        "imbalanceRatio": -0.64,
+                        "nearestBidWall": {"price": 105400.0, "size": 19.0, "type": "INST"},
+                        "nearestAskWall": {"price": 109100.0, "size": 34.0, "type": "INST"},
+                        "recentSellAbsorption": 0,
+                        "recentBuyAbsorption": 3,
+                        "spoofPulls": 1,
+                    },
+                },
+            },
+        )
+        assert bear_resp.status_code == 200
+        bear_data = bear_resp.json()
+        jsonschema.validate(instance=bear_data["output"], schema=ai_out_schema)
+        assert bear_data["output"]["stance"] == "SHORT"
+        assert bear_data["output"]["suggestedTakeProfit"] < bear_data["output"]["suggestedEntry"] < bear_data["output"]["suggestedStopLoss"]
+        assert bear_data["diagnostics"]["compositeScore"] < 0
+        assert len(bear_data["diagnostics"]["pillars"]) == 6
+
+        # 3. Conflicted & overbought market -> STAND_ASIDE with conflict flags
+        conf_resp = client.post(
+            "/api/ai/analyze",
+            json={
+                "symbol": "BTCUSD",
+                "timeframe": "15m",
+                "simClockUtcMs": AUG_2026_UTC_MS,
+                "activeShockTags": [],
+                "liveMarket": {
+                    "close": 108500.0,
+                    "atr1d": 1200.0,
+                    "vwap": 108300.0,
+                    "cvdDelta": -12.0,
+                    "cvdSlope": -16.0,
+                    "structureEvent": "NONE",
+                    "rsi14": 82.0,
+                    "emaFast": 108600.0,
+                    "emaSlow": 108200.0,
+                    "priceChangePct": 0.6,
+                    "weeklyRegime": {"trend": "RANGE", "volBucket": "NORMAL_VOL"},
+                    "forecastCone": {
+                        "symbol": "BTCUSD",
+                        "timeframe": "1d",
+                        "asOfUtcTsMs": AUG_2026_UTC_MS,
+                        "horizonBars": 5,
+                        "confidenceScore": 66,
+                        "empiricalCoverage90": 0.90,
+                        "conformalAdjusted": False,
+                        "analogueCount": 200,
+                        "quantiles": {
+                            "p05": [106500.0] * 5,
+                            "p25": [107500.0] * 5,
+                            "p50": [108900.0] * 5,
+                            "p75": [109800.0] * 5,
+                            "p95": [111000.0] * 5,
+                        },
+                    },
+                    "orderBook": {
+                        "bidDepthNear": 32.0,
+                        "askDepthNear": 42.0,
+                        "imbalanceRatio": -0.14,
+                        "nearestBidWall": {"price": 107200.0, "size": 15.0, "type": "INST"},
+                        "nearestAskWall": {"price": 108750.0, "size": 28.0, "type": "INST"},
+                        "recentSellAbsorption": 0,
+                        "recentBuyAbsorption": 2,
+                        "spoofPulls": 0,
+                    },
+                },
+            },
+        )
+        assert conf_resp.status_code == 200
+        conf_data = conf_resp.json()
+        jsonschema.validate(instance=conf_data["output"], schema=ai_out_schema)
+        assert conf_data["output"]["stance"] == "STAND_ASIDE"
+        assert "RSI_OVERBOUGHT" in conf_data["output"]["conflictFlags"]
+        assert "BEARISH_CVD_DIVERGENCE" in conf_data["output"]["conflictFlags"]
+

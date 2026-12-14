@@ -378,6 +378,9 @@ async def get_cone(symbol: str, horizon_bars: int = 5):
 class AiAnalyzeRequest(BaseModel):
     symbol: str = DEFAULT_SYMBOL
     activeShockTags: List[str] = []
+    timeframe: str = "15m"
+    simClockUtcMs: Optional[int] = None
+    liveMarket: Optional[Dict[str, Any]] = None
 
 
 @app.post("/api/ai/analyze")
@@ -392,17 +395,50 @@ async def run_ai_analysis(req: AiAnalyzeRequest):
         cone = runtime.cones[req.symbol]
         state = runtime.analogue_states[req.symbol]
 
+    lm = dict(req.liveMarket) if isinstance(req.liveMarket, dict) else None
+    as_of_ms = int(req.simClockUtcMs) if req.simClockUtcMs is not None else runtime.sim_clock_utc_ms
+    weekly_regime = dict(runtime.weekly_regimes.get(req.symbol, {"trend": "RANGE", "volBucket": "NORMAL_VOL"}))
+    intraday = dict(runtime.intraday_summaries.get(req.symbol, {}))
+    use_cone = cone
+
+    if lm is not None:
+        lm.setdefault("timeframe", req.timeframe)
+        if isinstance(lm.get("weeklyRegime"), dict):
+            weekly_regime.update(lm["weeklyRegime"])
+        if isinstance(lm.get("forecastCone"), dict) and isinstance(lm["forecastCone"].get("quantiles"), dict):
+            use_cone = lm["forecastCone"]
+        ob = lm.get("orderBook") if isinstance(lm.get("orderBook"), dict) else {}
+        close_px = float(lm.get("close", intraday.get("close", contract.initialPrice)))
+        intraday["close"] = close_px
+        if "atr1d" in lm and lm["atr1d"] is not None:
+            intraday["atr1d"] = float(lm["atr1d"])
+        if "vwap" in lm and lm["vwap"] is not None:
+            intraday["vwap"] = float(lm["vwap"])
+        if "cvdDelta" in lm and lm["cvdDelta"] is not None:
+            intraday["cvdDelta"] = float(lm["cvdDelta"])
+        if "structureEvent" in lm and lm["structureEvent"]:
+            intraday["structureEvent"] = str(lm["structureEvent"])
+        if isinstance(ob.get("nearestAskWall"), dict) and ob["nearestAskWall"].get("price") is not None:
+            intraday["nearestLiquidityAbove"] = float(ob["nearestAskWall"]["price"])
+        if isinstance(ob.get("nearestBidWall"), dict) and ob["nearestBidWall"].get("price") is not None:
+            intraday["nearestLiquidityBelow"] = float(ob["nearestBidWall"]["price"])
+
     payload = build_ai_analyzer_input(
         contract=contract,
-        as_of_utc_ts_ms=runtime.sim_clock_utc_ms,
-        weekly_regime=runtime.weekly_regimes.get(req.symbol, {"trend": "RANGE", "volBucket": "NORMAL_VOL"}),
-        intraday_15m_summary=runtime.intraday_summaries.get(req.symbol, {}),
-        forecast_cone=cone,
+        as_of_utc_ts_ms=as_of_ms,
+        weekly_regime=weekly_regime,
+        intraday_15m_summary=intraday,
+        forecast_cone=use_cone,
         top_analogues=state.active,
         active_shock_tags=req.activeShockTags,
     )
-    result = await runtime.ai_analyzer.analyze(payload, contract, mode=runtime.settings.mode)
-    return {"input": payload, "output": result}
+    result, diagnostics = await runtime.ai_analyzer.analyze_with_diagnostics(
+        payload,
+        contract,
+        mode=runtime.settings.mode,
+        live_market=lm,
+    )
+    return {"input": payload, "output": result, "diagnostics": diagnostics}
 
 
 @app.post("/api/reports/friday-evaluate")
